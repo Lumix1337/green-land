@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'error_handler_service.dart';
@@ -8,19 +9,16 @@ class SupabaseService {
   factory SupabaseService() => _instance;
   SupabaseService._internal();
 
-  static const String defaultUrl =
-      'https://greenland-smart-greenhouse.supabase.co';
-  static const String defaultAnonKey =
-      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdyZWVubGFuZC1zbWFydC1ncmVlbmhvdXNlIiwicm9sZSI6ImFub24iLCJpYXQiOjE2ODAwMDAwMDAsImV4cCI6MjAwMDAwMDAwMH0.mock_signature_for_offline_and_eval';
-
   bool _isInitialized = false;
   bool _isMockMode = true;
+  bool _isConfigured = false;
   String _activeGreenhouseId = 'gh_erlan_01';
 
   final StreamController<bool> _connectivityStream =
       StreamController<bool>.broadcast();
 
   bool get isInitialized => _isInitialized;
+  bool get isConfigured => _isConfigured;
   bool get isMockMode => _isMockMode;
   String get activeGreenhouseId => _activeGreenhouseId;
   Stream<bool> get onConnectivityChanged => _connectivityStream.stream;
@@ -36,6 +34,7 @@ class SupabaseService {
     bool forceMock = false,
   }) async {
     if (forceMock) {
+      _isConfigured = false;
       _isMockMode = true;
       _isInitialized = true;
       debugPrint(
@@ -43,22 +42,16 @@ class SupabaseService {
       return true;
     }
 
-    final supabaseUrl = url ?? defaultUrl;
-    final supabaseKey = anonKey ?? defaultAnonKey;
-
-    final isPlaceholder = supabaseUrl.isEmpty ||
-        supabaseKey.isEmpty ||
-        supabaseUrl.contains('greenland-smart-greenhouse.supabase.co') ||
-        supabaseKey.contains('mock_signature');
-
-    if (forceMock || isPlaceholder) {
+    final supabaseUrl = url?.trim() ?? '';
+    final supabaseKey = anonKey?.trim() ?? '';
+    _isConfigured = supabaseUrl.isNotEmpty || supabaseKey.isNotEmpty;
+    if (!_isConfigured) {
       _isMockMode = true;
       _isInitialized = true;
       _connectivityStream.add(true);
-      debugPrint(
-          '🌿 [SupabaseService] Initialized in Mock / Offline Resilience Mode (placeholder config)');
       return true;
     }
+    if (supabaseUrl.isEmpty || !_isPublicKey(supabaseKey)) return false;
 
     final result = await ErrorHandlerService().safeRun<bool>(() async {
       await Supabase.initialize(
@@ -87,6 +80,19 @@ class SupabaseService {
     }
 
     return true;
+  }
+
+  bool _isPublicKey(String key) {
+    if (key.startsWith('sb_publishable_')) return true;
+    final parts = key.split('.');
+    if (parts.length != 3) return false;
+    try {
+      final payload = jsonDecode(
+          utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
+      return payload is Map && payload['role'] == 'anon';
+    } on FormatException {
+      return false;
+    }
   }
 
   SupabaseClient? get client {

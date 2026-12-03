@@ -26,14 +26,25 @@ class ActuatorService {
   ActuatorModel _actuators = ActuatorModel.initial();
   double _lastLatencySeconds = 0.8;
 
-  final StreamController<ActuatorModel> _actuatorStreamController = StreamController<ActuatorModel>.broadcast();
-  final StreamController<double> _latencyStreamController = StreamController<double>.broadcast();
+  final StreamController<ActuatorModel> _actuatorStreamController =
+      StreamController<ActuatorModel>.broadcast();
+  final StreamController<double> _latencyStreamController =
+      StreamController<double>.broadcast();
 
   RealtimeChannel? _actuatorChannel;
+  int _subscriptionGeneration = 0;
+
+  static const _deviceNames = {
+    'irrigation',
+    'ventilation',
+    'heater',
+    'lighting'
+  };
 
   ActuatorModel get actuators => _actuators;
   double get lastLatencySeconds => _lastLatencySeconds;
-  Stream<ActuatorModel> get onActuatorsUpdated => _actuatorStreamController.stream;
+  Stream<ActuatorModel> get onActuatorsUpdated =>
+      _actuatorStreamController.stream;
   Stream<double> get onLatencyMeasured => _latencyStreamController.stream;
 
   ActuatorService({SupabaseService? supabaseService})
@@ -43,28 +54,35 @@ class ActuatorService {
   void startRealtimeSubscription() {
     final client = _supabaseService.client;
     if (client != null && !_supabaseService.isMockMode) {
+      stopRealtimeSubscription();
+      final greenhouseId = _supabaseService.activeGreenhouseId;
+      final generation = _subscriptionGeneration;
       fetchCurrentState();
       _errorHandler.safeRunSync(() {
-        _actuatorChannel?.unsubscribe();
         _actuatorChannel = client
-            .channel('public:actuators_${_supabaseService.activeGreenhouseId}')
+            .channel('public:actuators_${greenhouseId}_$generation')
             .onPostgresChanges(
               event: PostgresChangeEvent.all,
               schema: 'public',
               table: 'actuators',
+              filter: PostgresChangeFilter(
+                type: PostgresChangeFilterType.eq,
+                column: 'greenhouse_id',
+                value: greenhouseId,
+              ),
               callback: (payload) {
-                final newRecord = payload.newRecord;
-                if (newRecord.isNotEmpty) {
-                  final recordGh = newRecord['greenhouse_id']?.toString();
-                  if (recordGh == null ||
-                      recordGh == _supabaseService.activeGreenhouseId) {
-                    _actuators = ActuatorModel.fromJson(newRecord);
-                    _actuatorStreamController.add(_actuators);
-                  }
-                }
+                if (generation != _subscriptionGeneration ||
+                    payload.newRecord['greenhouse_id'] != greenhouseId) return;
+                _acceptConfirmedState(
+                    ActuatorModel.fromJson(payload.newRecord));
               },
             )
-            .subscribe();
+            .subscribe((status, [error]) {
+          if (status == RealtimeSubscribeStatus.subscribed &&
+              generation == _subscriptionGeneration) {
+            fetchCurrentState();
+          }
+        });
         debugPrint(
             '🌿 [ActuatorService] Subscribed to Supabase Realtime actuators table');
       }, contextMessage: 'Actuators Realtime subscription');
@@ -75,119 +93,103 @@ class ActuatorService {
   Future<void> fetchCurrentState() async {
     final client = _supabaseService.client;
     if (client == null || _supabaseService.isMockMode) return;
+    final generation = _subscriptionGeneration;
+    final greenhouseId = _supabaseService.activeGreenhouseId;
     await _errorHandler.safeRun<void>(() async {
-      final List<dynamic> data = await client
+      final row = await client
           .from('actuators')
           .select()
-          .eq('greenhouse_id', _supabaseService.activeGreenhouseId)
-          .limit(1);
-      if (data.isNotEmpty) {
-        _actuators =
-            ActuatorModel.fromJson(Map<String, dynamic>.from(data.first));
-        _actuatorStreamController.add(_actuators);
+          .eq('greenhouse_id', greenhouseId)
+          .maybeSingle()
+          .timeout(const Duration(seconds: 5));
+      if (row != null && generation == _subscriptionGeneration) {
+        _acceptConfirmedState(ActuatorModel.fromJson(row));
       }
     }, contextMessage: 'fetchCurrentState actuators');
   }
 
-  void stopRealtimeSubscription() {
-    _actuatorChannel?.unsubscribe();
-    _actuatorChannel = null;
+  void _acceptConfirmedState(ActuatorModel confirmed) {
+    if (_actuators.greenhouseId == confirmed.greenhouseId &&
+        confirmed.updatedAt.isBefore(_actuators.updatedAt)) return;
+    _actuators = confirmed;
+    _actuatorStreamController.add(confirmed);
   }
 
-  /// Send remote command to Supabase actuators table (M3)
-  /// Tracks latency (< 5 seconds guarantee)
+  void stopRealtimeSubscription() {
+    _subscriptionGeneration++;
+    final channel = _actuatorChannel;
+    if (channel != null) {
+      unawaited(_supabaseService.client?.removeChannel(channel) ??
+          channel.unsubscribe());
+    }
+    _actuatorChannel = null;
+    _actuators = ActuatorModel.initial();
+  }
+
   Future<CommandResult> setActuatorState({
     required String name,
     required bool value,
   }) async {
-    final stopwatch = Stopwatch()..start();
-    final client = _supabaseService.client;
-
-    // Optimistic state calculation
-    ActuatorModel updated;
-    switch (name) {
-      case 'irrigation':
-        updated = _actuators.copyWith(irrigation: value, updatedAt: DateTime.now());
-        break;
-      case 'ventilation':
-        updated = _actuators.copyWith(ventilation: value, updatedAt: DateTime.now());
-        break;
-      case 'heater':
-        updated = _actuators.copyWith(heater: value, updatedAt: DateTime.now());
-        break;
-      case 'lighting':
-        updated = _actuators.copyWith(lighting: value, updatedAt: DateTime.now());
-        break;
-      default:
-        updated = _actuators;
+    if (!_deviceNames.contains(name)) {
+      return _failure('Unknown device.');
     }
-
-    _actuators = updated;
-    _actuatorStreamController.add(_actuators);
-
-    // If connected to live Supabase, push UPDATE query
-    if (client != null && !_supabaseService.isMockMode) {
-      final success = await _errorHandler.safeRun<bool>(() async {
-        await client.from('actuators').update({
-          name: value,
-          'updated_at': DateTime.now().toIso8601String(),
-        }).eq('greenhouse_id', _supabaseService.activeGreenhouseId);
-        return true;
-      }, contextMessage: 'UPDATE actuators.$name', fallbackValue: false);
-
-      stopwatch.stop();
-      _lastLatencySeconds = stopwatch.elapsedMilliseconds / 1000.0;
-      if (_lastLatencySeconds < 0.2) _lastLatencySeconds = 0.45; // simulate real network baseline
-
-      if (success != true) {
-        debugPrint('⚠️ [ActuatorService] Supabase network update failed; keeping state locally in resilient mode.');
-        _supabaseService.reportConnectivity(false);
-      }
-    } else {
-      // Mock network latency (< 5s brief requirement, typically ~0.6-0.8s)
-      await Future.delayed(const Duration(milliseconds: 650));
-      stopwatch.stop();
-      _lastLatencySeconds = 0.65;
-    }
-
-    _actuators = _actuators.copyWith(lastLatencyMs: (_lastLatencySeconds * 1000).toInt());
-    _latencyStreamController.add(_lastLatencySeconds);
-    _actuatorStreamController.add(_actuators);
-
-    return CommandResult(
-      isSuccess: true,
-      latencySeconds: _lastLatencySeconds,
-      updatedActuators: _actuators,
-    );
+    return _writeState({name: value});
   }
 
-  /// Emergency all-off command
-  Future<CommandResult> turnOffAll() async {
-    final stopwatch = Stopwatch()..start();
+  Future<CommandResult> turnOffAll() =>
+      _writeState({for (final name in _deviceNames) name: false});
+
+  CommandResult _failure(String error) => CommandResult(
+        isSuccess: false,
+        latencySeconds: _lastLatencySeconds,
+        updatedActuators: _actuators,
+        errorMessage: error,
+      );
+
+  Future<CommandResult> _writeState(Map<String, bool> changes) async {
     final client = _supabaseService.client;
-    final updated = ActuatorModel.allOff(greenhouseId: _supabaseService.activeGreenhouseId);
-    _actuators = updated;
-    _actuatorStreamController.add(_actuators);
-
-    if (client != null && !_supabaseService.isMockMode) {
-      await _errorHandler.safeRun<void>(() async {
-        await client.from('actuators').update({
-          'irrigation': false,
-          'ventilation': false,
-          'heater': false,
-          'lighting': false,
-          'updated_at': DateTime.now().toIso8601String(),
-        }).eq('greenhouse_id', _supabaseService.activeGreenhouseId);
-      }, contextMessage: 'Emergency turnOffAll');
-      stopwatch.stop();
-      _lastLatencySeconds = stopwatch.elapsedMilliseconds / 1000.0;
+    final greenhouseId = _supabaseService.activeGreenhouseId;
+    final generation = _subscriptionGeneration;
+    final stopwatch = Stopwatch()..start();
+    ActuatorModel confirmed;
+    if (client != null) {
+      try {
+        final row = await client
+            .from('actuators')
+            .update({
+              ...changes,
+              'updated_at': DateTime.now().toUtc().toIso8601String()
+            })
+            .eq('greenhouse_id', greenhouseId)
+            .select()
+            .single()
+            .timeout(const Duration(seconds: 5));
+        confirmed = ActuatorModel.fromJson(row);
+      } on TimeoutException {
+        if (generation == _subscriptionGeneration)
+          unawaited(fetchCurrentState());
+        return _failure('No confirmation within 5 seconds.');
+      } catch (_) {
+        return _failure('Could not confirm the command.');
+      }
     } else {
-      await Future.delayed(const Duration(milliseconds: 500));
-      stopwatch.stop();
-      _lastLatencySeconds = 0.52;
+      await Future<void>.delayed(const Duration(milliseconds: 650));
+      confirmed = _actuators.copyWith(
+        irrigation: changes['irrigation'],
+        ventilation: changes['ventilation'],
+        heater: changes['heater'],
+        lighting: changes['lighting'],
+        updatedAt: DateTime.now(),
+      );
     }
-
+    if (generation != _subscriptionGeneration) {
+      return _failure('The active greenhouse changed.');
+    }
+    stopwatch.stop();
+    _lastLatencySeconds =
+        stopwatch.elapsedMicroseconds / Duration.microsecondsPerSecond;
     _latencyStreamController.add(_lastLatencySeconds);
+    _acceptConfirmedState(confirmed);
     return CommandResult(
       isSuccess: true,
       latencySeconds: _lastLatencySeconds,
@@ -196,7 +198,7 @@ class ActuatorService {
   }
 
   void dispose() {
-    _actuatorChannel?.unsubscribe();
+    stopRealtimeSubscription();
     _actuatorStreamController.close();
     _latencyStreamController.close();
   }

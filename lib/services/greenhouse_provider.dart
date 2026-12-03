@@ -33,13 +33,16 @@ class GreenhouseProvider extends ChangeNotifier {
   bool _isLoggedIn = false;
   bool _isOffline = false;
   String _userEmail = '';
+  String _greenhouseName = 'Greenhouse #1';
+  bool _commandInProgress = false;
+  bool _hasCommandConfirmation = false;
 
   TelemetryModel _telemetry = TelemetryModel.initial();
   ActuatorModel _actuators = ActuatorModel.initial();
   SettingsModel _settings = SettingsModel.initial();
 
   Timer? _ticker;
-  double _commandLatencySeconds = 0.8;
+  double _commandLatencySeconds = 0;
   bool _hasActiveAlert = false;
   String? _alertMessage;
 
@@ -48,6 +51,12 @@ class GreenhouseProvider extends ChangeNotifier {
   AppLocalizations get l10n => AppLocalizations(_language);
   bool get isLoggedIn => _isLoggedIn;
   bool get isOffline => _isOffline;
+  bool get hasTelemetry => _supabaseService.isMockMode || _telemetry.id != null;
+  bool get canControl =>
+      !_isOffline && (_supabaseService.isMockMode || _actuators.id != null);
+  bool get commandInProgress => _commandInProgress;
+  bool get hasCommandConfirmation => _hasCommandConfirmation;
+  String get greenhouseName => _greenhouseName;
   String get userEmail => _userEmail;
   TelemetryModel get telemetry => _telemetry;
   ActuatorModel get actuators => _actuators;
@@ -89,17 +98,6 @@ class GreenhouseProvider extends ChangeNotifier {
       if (!_isOffline) {
         _telemetry = updated;
         _alertService.evaluateTelemetry(_telemetry, _settings);
-        if (_settings.autoMode && !_supabaseService.isMockMode) {
-          if (_telemetry.soilMoisture < _settings.minSoilMoisture &&
-              !_actuators.irrigation) {
-            _actuatorService.setActuatorState(name: 'irrigation', value: true);
-          }
-          if (_telemetry.airTemp > _settings.maxAirTemp &&
-              !_actuators.ventilation) {
-            _actuatorService.setActuatorState(
-                name: 'ventilation', value: true);
-          }
-        }
         notifyListeners();
       }
     });
@@ -132,11 +130,6 @@ class GreenhouseProvider extends ChangeNotifier {
       _isOffline = isStale;
       notifyListeners();
     });
-
-    if (!_supabaseService.isMockMode) {
-      _telemetryService.startRealtimeSubscription();
-      _actuatorService.startRealtimeSubscription();
-    }
   }
 
   void switchLanguage(AppLanguage lang) {
@@ -160,53 +153,40 @@ class GreenhouseProvider extends ChangeNotifier {
   }
 
   Future<void> setSignedInAccount(String email) async {
-    _userEmail = email;
-    _isLoggedIn = true;
     final client = _supabaseService.client;
-    if (client != null && !_supabaseService.isMockMode) {
+    if (client != null) {
       final userId = client.auth.currentUser?.id;
-      if (userId != null) {
-        try {
-          final rows = await client
+      if (userId == null) throw StateError('No signed-in user.');
+      final rows = await client
+          .from('greenhouses')
+          .select('id,name')
+          .eq('owner_id', userId)
+          .order('created_at')
+          .limit(1)
+          .timeout(const Duration(seconds: 8));
+      final greenhouse = rows.isNotEmpty
+          ? rows.first
+          : await client
               .from('greenhouses')
-              .select('id')
-              .eq('owner_id', userId)
-              .limit(1);
-          if (rows.isNotEmpty) {
-            _supabaseService.setActiveGreenhouseId(rows.first['id'].toString());
-          } else {
-            // Provision an isolated greenhouse for a newly registered second account (M1)
-            final newGhId =
-                'gh_${userId.replaceAll('-', '').substring(0, 8)}';
-            _supabaseService.setActiveGreenhouseId(newGhId);
-            await client.from('greenhouses').upsert({
-              'id': newGhId,
-              'owner_id': userId,
-              'name': 'Greenhouse ($email)',
-            });
-            await client.from('actuators').upsert({
-              'greenhouse_id': newGhId,
-              'irrigation': false,
-              'ventilation': false,
-              'heater': false,
-              'lighting': false,
-            });
-            await client.from('telemetry').insert({
-              'greenhouse_id': newGhId,
-              'air_temp': 22.0,
-              'air_humidity': 55.0,
-              'soil_moisture': 50.0,
-              'light_level': 10000.0,
-            });
-          }
-        } catch (e) {
-          debugPrint('⚠️ [GreenhouseProvider] Could not resolve greenhouse id: $e');
-        }
+              .upsert({
+                'id': 'gh_$userId',
+                'owner_id': userId,
+                'name': 'Greenhouse #1'
+              }, ignoreDuplicates: true)
+              .select('id,name')
+              .maybeSingle()
+              .timeout(const Duration(seconds: 8));
+      if (client.auth.currentUser?.id != userId || greenhouse == null) {
+        throw StateError('Could not open the signed-in greenhouse.');
       }
+      _supabaseService.setActiveGreenhouseId(greenhouse['id'] as String);
+      _greenhouseName = greenhouse['name'] as String;
+      await _loadSettingsFromSupabase();
       _telemetryService.startRealtimeSubscription();
       _actuatorService.startRealtimeSubscription();
-      await _loadSettingsFromSupabase();
     }
+    _userEmail = email;
+    _isLoggedIn = true;
     notifyListeners();
   }
 
@@ -218,9 +198,11 @@ class GreenhouseProvider extends ChangeNotifier {
           .from('settings')
           .select()
           .eq('greenhouse_id', _supabaseService.activeGreenhouseId)
-          .limit(1);
+          .limit(1)
+          .timeout(const Duration(seconds: 5));
       if (rows.isNotEmpty) {
-        _settings = SettingsModel.fromJson(Map<String, dynamic>.from(rows.first));
+        _settings =
+            SettingsModel.fromJson(Map<String, dynamic>.from(rows.first));
         _alertService.evaluateTelemetry(_telemetry, _settings);
       }
     } catch (e) {
@@ -244,15 +226,19 @@ class GreenhouseProvider extends ChangeNotifier {
   }
 
   Future<void> login(String email, String password) async {
-    _userEmail = email;
-    _isLoggedIn = true;
-    await _authService.signIn(email: email, password: password);
-    notifyListeners();
+    final result = await _authService.signIn(email: email, password: password);
+    if (result.isSuccess && !result.requiresVerification) {
+      await setSignedInAccount(result.email ?? email);
+    }
   }
 
   Future<void> logout() async {
+    await _authService.signOut();
     _isLoggedIn = false;
+    _isOffline = false;
+    _hasCommandConfirmation = false;
     _userEmail = '';
+    _greenhouseName = 'Greenhouse #1';
     _telemetryService.stopRealtimeSubscription();
     _actuatorService.stopRealtimeSubscription();
     _telemetry = TelemetryModel.initial();
@@ -261,8 +247,7 @@ class GreenhouseProvider extends ChangeNotifier {
     _hasActiveAlert = false;
     _alertMessage = null;
     _alertService.clearAllAlerts();
-    _supabaseService.setActiveGreenhouseId('gh_erlan_01');
-    await _authService.signOut();
+    _supabaseService.setActiveGreenhouseId('');
     notifyListeners();
   }
 
@@ -277,11 +262,11 @@ class GreenhouseProvider extends ChangeNotifier {
   double _round1(double value) => double.parse(value.toStringAsFixed(1));
 
   // M3 Remote Control Actuators
-  Future<void> toggleActuator(String name, bool value) async {
-    final startTime = DateTime.now();
-
-    // Delegate to ActuatorService
-    await _actuatorService.setActuatorState(name: name, value: value);
+  Future<bool> toggleActuator(String name, bool value) async {
+    final result = await _runCommand(
+      () => _actuatorService.setActuatorState(name: name, value: value),
+    );
+    if (!result) return false;
 
     // Apply local physical feedback simulation when running in mock/offline mode
     if (_supabaseService.isMockMode) {
@@ -304,8 +289,7 @@ class GreenhouseProvider extends ChangeNotifier {
             final cooledTemp = _telemetry.airTemp > _settings.maxAirTemp
                 ? max(
                     16.0,
-                    min(_telemetry.airTemp - 3.5,
-                        _settings.maxAirTemp - 1.5),
+                    min(_telemetry.airTemp - 3.5, _settings.maxAirTemp - 1.5),
                   )
                 : max(16.0, _telemetry.airTemp - 2.8);
             _telemetry = _telemetry.copyWith(
@@ -340,14 +324,31 @@ class GreenhouseProvider extends ChangeNotifier {
           break;
       }
       _telemetryService.setTelemetry(_telemetry);
+      notifyListeners();
     }
 
-    _commandLatencySeconds =
-        DateTime.now().difference(startTime).inMilliseconds / 1000.0 + 0.45;
-    if (_commandLatencySeconds > 4.9) {
-      _commandLatencySeconds = 4.8; // strict < 5s limit
-    }
+    return true;
+  }
+
+  Future<bool> turnOffAll() => _runCommand(_actuatorService.turnOffAll);
+
+  Future<bool> _runCommand(Future<CommandResult> Function() send) async {
+    if (_commandInProgress || !canControl) return false;
+    _commandInProgress = true;
+    _hasCommandConfirmation = false;
     notifyListeners();
+    try {
+      final result = await send();
+      if (result.isSuccess) {
+        _actuators = result.updatedActuators;
+        _commandLatencySeconds = result.latencySeconds;
+        _hasCommandConfirmation = true;
+      }
+      return result.isSuccess;
+    } finally {
+      _commandInProgress = false;
+      notifyListeners();
+    }
   }
 
   Future<void> refreshLiveData() async {
@@ -368,11 +369,14 @@ class GreenhouseProvider extends ChangeNotifier {
   }
 
   // M7 Update Thresholds (reject invalid/out-of-range values such as -50%)
-  bool updateThresholds({double? minSoil, double? maxTemp}) {
-    if (minSoil != null && (minSoil < 5.0 || minSoil > 90.0)) {
+  bool updateThresholds(
+      {double? minSoil, double? maxTemp, bool persist = true}) {
+    if (minSoil != null &&
+        (!minSoil.isFinite || minSoil < 5.0 || minSoil > 90.0)) {
       return false;
     }
-    if (maxTemp != null && (maxTemp < 10.0 || maxTemp > 45.0)) {
+    if (maxTemp != null &&
+        (!maxTemp.isFinite || maxTemp < 10.0 || maxTemp > 45.0)) {
       return false;
     }
     _settings = _settings.copyWith(
@@ -380,7 +384,7 @@ class GreenhouseProvider extends ChangeNotifier {
       maxAirTemp: maxTemp ?? _settings.maxAirTemp,
     );
     _alertService.evaluateTelemetry(_telemetry, _settings);
-    _saveSettingsToSupabase();
+    if (persist) _saveSettingsToSupabase();
     notifyListeners();
     return true;
   }
@@ -399,6 +403,13 @@ class GreenhouseProvider extends ChangeNotifier {
     _alertMessage = l10n.tr('alert_overheat_title');
     _alertService.triggerDemoOverheat();
     notifyListeners();
+  }
+
+  void resetSimulatedReadings() {
+    if (!_supabaseService.isMockMode) return;
+    _telemetry = TelemetryModel.initial();
+    _telemetryService.setTelemetry(_telemetry);
+    dismissAlert();
   }
 
   void dismissAlert() {

@@ -7,9 +7,10 @@ Supabase credentials are unavailable, buffering telemetry locally in offline mod
 """
 
 import json
+from collections import deque
 import urllib.error
 import urllib.request
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from .config import DEFAULT_CONFIG, SimulatorConfig
 from .models import ActuatorState, TelemetryReading
@@ -24,18 +25,16 @@ class SupabaseRestBridge:
         offline_mode: bool = True,
     ) -> None:
         self.config = config
-        self.offline_mode = offline_mode or (
-            "mock_signature" in config.supabase_anon_key
-        )
-        self.buffered_telemetry: List[Dict[str, Any]] = []
+        self.offline_mode = offline_mode
+        self.buffered_telemetry: deque[Dict[str, Any]] = deque(maxlen=500)
         self.last_synced_actuators: ActuatorState = ActuatorState(
             greenhouse_id=config.greenhouse_id
         )
 
     def _headers(self) -> Dict[str, str]:
         return {
-            "apikey": self.config.supabase_anon_key,
-            "Authorization": f"Bearer {self.config.supabase_anon_key}",
+            "apikey": self.config.supabase_service_role_key,
+            "Authorization": f"Bearer {self.config.supabase_service_role_key}",
             "Content-Type": "application/json",
             "Prefer": "return=representation",
         }

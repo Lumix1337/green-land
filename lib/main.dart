@@ -94,12 +94,14 @@ class _GreenLandAppState extends State<GreenLandApp> {
     super.initState();
     final session = SupabaseService().client?.auth.currentSession;
     if (session != null) {
-      _isAuthenticated = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          context
-              .read<GreenhouseProvider>()
-              .setSignedInAccount(session.user.email ?? '');
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        final provider = context.read<GreenhouseProvider>();
+        try {
+          await provider.setSignedInAccount(session.user.email ?? '');
+          if (mounted) setState(() => _isAuthenticated = true);
+        } catch (_) {
+          // The sign-in form remains available if the greenhouse cannot load.
         }
       });
     }

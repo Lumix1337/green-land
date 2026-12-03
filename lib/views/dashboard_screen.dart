@@ -3,12 +3,16 @@ import 'package:provider/provider.dart';
 import '../services/greenhouse_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/metric_card.dart';
+import '../widgets/greenhouse_app_bar.dart';
+import '../widgets/savings_card.dart';
 import '../widgets/status_banner.dart';
 
 class DashboardScreen extends StatelessWidget {
   final VoidCallback? onOpenControls;
+  final VoidCallback? onOpenNotifications;
 
-  const DashboardScreen({super.key, this.onOpenControls});
+  const DashboardScreen(
+      {super.key, this.onOpenControls, this.onOpenNotifications});
 
   @override
   Widget build(BuildContext context) {
@@ -62,77 +66,10 @@ class DashboardScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
-      appBar: AppBar(
-        toolbarHeight: 84,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              l10n.tr('app_name'),
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 22,
-                fontWeight: FontWeight.w900,
-                letterSpacing: -0.5,
-              ),
-            ),
-            Text(
-              l10n.tr('greenhouse_title'),
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          // M8 Stress test quick simulation button for demo
-          PopupMenuButton<String>(
-            icon: const Icon(Icons.more_vert_rounded, color: Colors.white),
-            onSelected: (value) {
-              if (value == 'toggle_offline') {
-                provider.toggleOfflineStressTest(!provider.isOffline);
-              } else if (value == 'trigger_overheat') {
-                provider.triggerOverheatAlert();
-              }
-            },
-            itemBuilder: (context) => [
-              PopupMenuItem(
-                value: 'trigger_overheat',
-                child: Row(
-                  children: [
-                    const Icon(Icons.local_fire_department_rounded,
-                        color: AppTheme.statusDanger, size: 20),
-                    const SizedBox(width: 10),
-                    Text(l10n.tr('scenario2_overheat')),
-                  ],
-                ),
-              ),
-              PopupMenuItem(
-                value: 'toggle_offline',
-                child: Row(
-                  children: [
-                    Icon(
-                      provider.isOffline
-                          ? Icons.cloud_done_rounded
-                          : Icons.cloud_off_rounded,
-                      color: provider.isOffline
-                          ? AppTheme.primary
-                          : AppTheme.statusWarning,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 10),
-                    Text(provider.isOffline
-                        ? l10n.tr('restore_connection')
-                        : l10n.tr('stress_test_action')),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(width: 8),
-        ],
+      appBar: GreenhouseAppBar(
+        title: l10n.tr('app_name'),
+        provider: provider,
+        onOpenNotifications: onOpenNotifications,
       ),
       body: SafeArea(
         child: RefreshIndicator(
@@ -146,89 +83,106 @@ class DashboardScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // STATUS & OFFLINE BANNER (M2 5-second assessment + M8 failure handling)
-                StatusBanner(
-                  isOffline: provider.isOffline,
-                  isAllGood: isAllOptimal,
-                  hasAlert: provider.hasActiveAlert,
-                  alertMessage: tempStatus == MetricStatus.danger
-                      ? '${l10n.tr('chip_overheat')} · ${telemetry.airTemp.toStringAsFixed(1)} °C'
-                      : provider.alertMessage,
-                  alertActionText: l10n.tr('open_controls'),
-                  onOpenControls: onOpenControls,
-                  statusText: isAllOptimal
-                      ? l10n.tr('status_all_good')
-                      : l10n.tr('status_warning'),
-                  lastUpdateText:
-                      '${l10n.tr('last_update')}: ${telemetry.getTimeAgo(provider.language)}',
-                  offlineTitle: l10n.tr('offline_banner_title'),
-                  offlineDesc: l10n.tr('offline_banner_desc'),
-                  onDismissAlert: () => provider.dismissAlert(),
+                SavingsCard(
+                  monthlySavedTenge: settings.monthlySavedTenge,
+                  dayTariff: settings.dayTariffKzt,
+                  nightTariff: settings.nightTariffKzt,
+                  title: l10n.tr('monthly_energy_savings'),
+                  dayTariffLabel: l10n.tr('day_short'),
+                  nightTariffLabel: l10n.tr('night_short'),
                 ),
+                const SizedBox(height: 10),
+                if (!provider.hasTelemetry && !provider.isOffline)
+                  Card(
+                      child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Text(l10n.tr('no_readings')),
+                  )),
+                if (provider.hasTelemetry || provider.isOffline)
+                  // STATUS & OFFLINE BANNER (M2 5-second assessment + M8 failure handling)
+                  StatusBanner(
+                    isOffline: provider.isOffline,
+                    isAllGood: isAllOptimal,
+                    hasAlert: provider.hasActiveAlert,
+                    alertMessage: tempStatus == MetricStatus.danger
+                        ? '${l10n.tr('chip_overheat')} · ${telemetry.airTemp.toStringAsFixed(1)} °C'
+                        : provider.alertMessage,
+                    alertActionText: l10n.tr('open_controls'),
+                    onOpenControls: onOpenControls,
+                    statusText: isAllOptimal
+                        ? l10n.tr('status_all_good')
+                        : l10n.tr('status_warning'),
+                    lastUpdateText:
+                        '${l10n.tr('last_update')}: ${telemetry.getTimeAgo(provider.language)}',
+                    offlineTitle: l10n.tr('offline_banner_title'),
+                    offlineDesc: l10n.tr('offline_banner_desc'),
+                    onDismissAlert: () => provider.dismissAlert(),
+                  ),
 
                 // 4 CORE TELEMETRY METRIC CARDS (M2)
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final crossAxisCount = constraints.maxWidth > 550 ? 4 : 2;
+                if (provider.hasTelemetry)
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final crossAxisCount = constraints.maxWidth > 550 ? 4 : 2;
 
-                    return GridView.count(
-                      crossAxisCount: crossAxisCount,
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      crossAxisSpacing: 14,
-                      mainAxisSpacing: 14,
-                      mainAxisExtent: 126 +
-                          (MediaQuery.textScalerOf(context).scale(25) - 25)
-                              .clamp(0.0, 150.0),
-                      children: [
-                        // Card 1: Air Temperature
-                        MetricCard(
-                          title: l10n.tr('param_air_temp'),
-                          value: telemetry.airTemp.toStringAsFixed(1),
-                          unit: '°C',
-                          icon: Icons.thermostat_rounded,
-                          status: tempStatus,
-                          statusText: tempStatusText,
-                          progress: (telemetry.airTemp - 10) / 30.0,
-                        ),
+                      return GridView.count(
+                        crossAxisCount: crossAxisCount,
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        crossAxisSpacing: 14,
+                        mainAxisSpacing: 14,
+                        mainAxisExtent: 126 +
+                            (MediaQuery.textScalerOf(context).scale(25) - 25)
+                                .clamp(0.0, 150.0),
+                        children: [
+                          // Card 1: Air Temperature
+                          MetricCard(
+                            title: l10n.tr('param_air_temp'),
+                            value: telemetry.airTemp.toStringAsFixed(1),
+                            unit: '°C',
+                            icon: Icons.thermostat_rounded,
+                            status: tempStatus,
+                            statusText: tempStatusText,
+                            progress: (telemetry.airTemp - 10) / 30.0,
+                          ),
 
-                        // Card 2: Air Humidity
-                        MetricCard(
-                          title: l10n.tr('param_air_humidity'),
-                          value: telemetry.airHumidity.toStringAsFixed(0),
-                          unit: '%',
-                          icon: Icons.water_drop_outlined,
-                          status: humidityStatus,
-                          statusText: humidityStatusText,
-                          progress: telemetry.airHumidity / 100.0,
-                        ),
+                          // Card 2: Air Humidity
+                          MetricCard(
+                            title: l10n.tr('param_air_humidity'),
+                            value: telemetry.airHumidity.toStringAsFixed(0),
+                            unit: '%',
+                            icon: Icons.water_drop_outlined,
+                            status: humidityStatus,
+                            statusText: humidityStatusText,
+                            progress: telemetry.airHumidity / 100.0,
+                          ),
 
-                        // Card 3: Soil Moisture
-                        MetricCard(
-                          title: l10n.tr('param_soil_moisture'),
-                          value: telemetry.soilMoisture.toStringAsFixed(1),
-                          unit: '%',
-                          icon: Icons.grass_rounded,
-                          status: soilStatus,
-                          statusText: soilStatusText,
-                          progress: telemetry.soilMoisture / 100.0,
-                        ),
+                          // Card 3: Soil Moisture
+                          MetricCard(
+                            title: l10n.tr('param_soil_moisture'),
+                            value: telemetry.soilMoisture.toStringAsFixed(1),
+                            unit: '%',
+                            icon: Icons.grass_rounded,
+                            status: soilStatus,
+                            statusText: soilStatusText,
+                            progress: telemetry.soilMoisture / 100.0,
+                          ),
 
-                        // Card 4: Light Level
-                        MetricCard(
-                          title: l10n.tr('param_light_level'),
-                          value:
-                              (telemetry.lightLevel / 1000).toStringAsFixed(1),
-                          unit: 'kLux',
-                          icon: Icons.wb_sunny_rounded,
-                          status: lightStatus,
-                          statusText: lightStatusText,
-                          progress: telemetry.lightLevel / 25000.0,
-                        ),
-                      ],
-                    );
-                  },
-                ),
+                          // Card 4: Light Level
+                          MetricCard(
+                            title: l10n.tr('param_light_level'),
+                            value: (telemetry.lightLevel / 1000)
+                                .toStringAsFixed(1),
+                            unit: 'kLux',
+                            icon: Icons.wb_sunny_rounded,
+                            status: lightStatus,
+                            statusText: lightStatusText,
+                            progress: telemetry.lightLevel / 25000.0,
+                          ),
+                        ],
+                      );
+                    },
+                  ),
 
                 const SizedBox(height: 20),
 
@@ -278,7 +232,9 @@ class DashboardScreen extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (!provider.isOffline && !provider.hasActiveAlert) ...[
+                if (provider.supabaseService.isMockMode &&
+                    !provider.isOffline &&
+                    !provider.hasActiveAlert) ...[
                   const SizedBox(height: 12),
                   OutlinedButton(
                     onPressed: provider.triggerOverheatAlert,

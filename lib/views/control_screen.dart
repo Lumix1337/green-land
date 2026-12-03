@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/greenhouse_provider.dart';
 import '../theme/app_theme.dart';
+import '../widgets/greenhouse_app_bar.dart';
 import '../widgets/actuator_card.dart';
 
 class ControlScreen extends StatelessWidget {
@@ -13,10 +14,23 @@ class ControlScreen extends StatelessWidget {
     final l10n = provider.l10n;
     final actuators = provider.actuators;
 
+    final canSend = provider.canControl && !provider.commandInProgress;
+    Future<void> send(Future<bool> result) async {
+      final confirmed = await result;
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text(
+              l10n.tr(confirmed ? 'command_confirmed' : 'command_unconfirmed')),
+        ));
+    }
+
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
-      appBar: AppBar(
-        title: Text(l10n.tr('control_title')),
+      appBar: GreenhouseAppBar(
+        title: l10n.tr('control_title'),
+        provider: provider,
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -43,10 +57,14 @@ class ControlScreen extends StatelessWidget {
                             fontSize: 14,
                             fontWeight: FontWeight.w700)),
                     const SizedBox(height: 4),
-                    Text(
-                        '${l10n.tr('latency_indicator')}: ${provider.commandLatencySeconds.toStringAsFixed(1)} s',
+                    if (provider.commandInProgress)
+                      Text(l10n.tr('command_sending'))
+                    else if (provider.hasCommandConfirmation)
+                      Text(
+                        '${l10n.tr('latency_indicator')}: ${provider.commandLatencySeconds.toStringAsFixed(2)} s',
                         style: const TextStyle(
-                            color: AppTheme.primaryDark, fontSize: 12)),
+                            color: AppTheme.primaryDark, fontSize: 12),
+                      ),
                   ],
                 ),
               ),
@@ -61,7 +79,10 @@ class ControlScreen extends StatelessWidget {
                 isActive: actuators.irrigation,
                 activeText: l10n.tr('state_active'),
                 inactiveText: l10n.tr('state_inactive'),
-                onToggle: (val) => provider.toggleActuator('irrigation', val),
+                onToggle: canSend
+                    ? (value) =>
+                        send(provider.toggleActuator('irrigation', value))
+                    : null,
               ),
 
               const SizedBox(height: 14),
@@ -74,7 +95,10 @@ class ControlScreen extends StatelessWidget {
                 isActive: actuators.ventilation,
                 activeText: l10n.tr('state_active'),
                 inactiveText: l10n.tr('state_inactive'),
-                onToggle: (val) => provider.toggleActuator('ventilation', val),
+                onToggle: canSend
+                    ? (value) =>
+                        send(provider.toggleActuator('ventilation', value))
+                    : null,
               ),
 
               const SizedBox(height: 14),
@@ -87,7 +111,9 @@ class ControlScreen extends StatelessWidget {
                 isActive: actuators.heater,
                 activeText: l10n.tr('state_active'),
                 inactiveText: l10n.tr('state_inactive'),
-                onToggle: (val) => provider.toggleActuator('heater', val),
+                onToggle: canSend
+                    ? (value) => send(provider.toggleActuator('heater', value))
+                    : null,
               ),
 
               const SizedBox(height: 14),
@@ -100,7 +126,10 @@ class ControlScreen extends StatelessWidget {
                 isActive: actuators.lighting,
                 activeText: l10n.tr('state_active'),
                 inactiveText: l10n.tr('state_inactive'),
-                onToggle: (val) => provider.toggleActuator('lighting', val),
+                onToggle: canSend
+                    ? (value) =>
+                        send(provider.toggleActuator('lighting', value))
+                    : null,
               ),
 
               const SizedBox(height: 24),
@@ -115,12 +144,7 @@ class ControlScreen extends StatelessWidget {
                     borderRadius: BorderRadius.circular(16),
                   ),
                 ),
-                onPressed: () {
-                  provider.toggleActuator('irrigation', false);
-                  provider.toggleActuator('ventilation', false);
-                  provider.toggleActuator('heater', false);
-                  provider.toggleActuator('lighting', false);
-                },
+                onPressed: canSend ? () => send(provider.turnOffAll()) : null,
                 child: Text(
                   l10n.tr('btn_turn_all_off'),
                   style: const TextStyle(

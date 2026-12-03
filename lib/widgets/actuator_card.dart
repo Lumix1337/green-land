@@ -8,7 +8,7 @@ class ActuatorCard extends StatelessWidget {
   final bool isActive;
   final String activeText;
   final String inactiveText;
-  final ValueChanged<bool> onToggle;
+  final ValueChanged<bool>? onToggle;
 
   const ActuatorCard({
     super.key,

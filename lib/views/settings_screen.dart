@@ -2,13 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/greenhouse_provider.dart';
 import '../theme/app_theme.dart';
+import '../widgets/greenhouse_app_bar.dart';
 import '../l10n/app_localizations.dart';
-import '../widgets/savings_card.dart';
 
 class SettingsScreen extends StatelessWidget {
   final VoidCallback onLogout;
+  final VoidCallback? onOpenNotifications;
 
-  const SettingsScreen({super.key, required this.onLogout});
+  const SettingsScreen(
+      {super.key, required this.onLogout, this.onOpenNotifications});
 
   Future<void> _showThresholdDialog({
     required BuildContext context,
@@ -32,15 +34,19 @@ class SettingsScreen extends StatelessWidget {
             key: formKey,
             child: TextFormField(
               controller: controller,
-              keyboardType:
-                  const TextInputType.numberWithOptions(signed: true, decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                  signed: true, decimal: true),
               decoration: InputDecoration(
                 suffixText: unit,
-                helperText: '${min.toStringAsFixed(0)}–${max.toStringAsFixed(0)} $unit',
+                helperText:
+                    '${min.toStringAsFixed(0)}–${max.toStringAsFixed(0)} $unit',
               ),
               validator: (raw) {
                 final parsed = double.tryParse((raw ?? '').trim());
-                if (parsed == null || parsed < min || parsed > max) {
+                if (parsed == null ||
+                    !parsed.isFinite ||
+                    parsed < min ||
+                    parsed > max) {
                   return 'Allowed range: ${min.toStringAsFixed(0)}–${max.toStringAsFixed(0)} $unit';
                 }
                 return null;
@@ -68,18 +74,68 @@ class SettingsScreen extends StatelessWidget {
     controller.dispose();
   }
 
+  Widget _threshold({
+    required BuildContext context,
+    required String title,
+    required String unit,
+    required double value,
+    required double min,
+    required double max,
+    required int divisions,
+    required ValueChanged<double> onChanged,
+    required ValueChanged<double> onSaved,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Flexible(
+                child: Text(title,
+                    style: const TextStyle(
+                        color: AppTheme.textSecondary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600))),
+            TextButton(
+              onPressed: () => _showThresholdDialog(
+                context: context,
+                title: title,
+                unit: unit,
+                currentValue: value,
+                min: min,
+                max: max,
+                onSaved: onSaved,
+              ),
+              child: Text('${value.toStringAsFixed(0)}$unit'),
+            ),
+          ],
+        ),
+        Slider(
+          value: value.clamp(min, max),
+          min: min,
+          max: max,
+          divisions: divisions,
+          semanticFormatterCallback: (value) => '$title ${value.round()}$unit',
+          onChanged: onChanged,
+          onChangeEnd: onSaved,
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<GreenhouseProvider>();
     final l10n = provider.l10n;
     final settings = provider.settings;
     final email = provider.userEmail.trim();
-    final avatarLetter = email.isNotEmpty ? email[0].toUpperCase() : 'G';
 
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
-      appBar: AppBar(
-        title: Text(l10n.tr('settings_title')),
+      appBar: GreenhouseAppBar(
+        title: l10n.tr('settings_title'),
+        provider: provider,
+        onOpenNotifications: onOpenNotifications,
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -87,80 +143,26 @@ class SettingsScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // SIGNATURE FEATURE: ENERGY & TARIFFS OPTIMIZER (Resource Savings Track)
-              SavingsCard(
-                monthlySavedTenge: settings.monthlySavedTenge,
-                dayTariff: settings.dayTariffKzt,
-                nightTariff: settings.nightTariffKzt,
-                title: l10n.tr('monthly_energy_savings'),
-                dayTariffLabel: l10n.tr('day_short'),
-                nightTariffLabel: l10n.tr('night_short'),
-              ),
-
-              const SizedBox(height: 24),
-
-              // PERSONA PROFILE CARD (CP1 requirement)
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppTheme.dividerColor),
-                ),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 26,
-                      backgroundColor: AppTheme.primary.withValues(alpha: 0.15),
-                      child: Text(
-                        avatarLetter,
-                        style: const TextStyle(
-                          color: AppTheme.primaryDark,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            l10n.tr('account_title'),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(l10n.tr('account_title'),
+                          style: const TextStyle(
+                              fontSize: 15, fontWeight: FontWeight.w700)),
+                      if (email.isNotEmpty) ...[
+                        const SizedBox(height: 5),
+                        Text(email,
                             style: const TextStyle(
-                              color: AppTheme.textPrimary,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          if (email.isNotEmpty) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              email,
-                              style: const TextStyle(
-                                color: AppTheme.textMuted,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 4),
-                          Text(
-                            l10n.tr('profile_greenhouse'),
-                            style: const TextStyle(
-                              color: AppTheme.primary,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                                fontSize: 12, color: AppTheme.textSecondary)),
+                      ],
+                    ],
+                  ),
                 ),
               ),
-
-              const SizedBox(height: 24),
+              const SizedBox(height: 12),
 
               // LANGUAGE SWITCHER (Bonus credit in creative part)
               Container(
@@ -177,180 +179,98 @@ class SettingsScreen extends StatelessWidget {
                         style: const TextStyle(
                             fontSize: 14, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 8),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: SegmentedButton<AppLanguage>(
-                        segments: const [
-                          ButtonSegment(
-                              value: AppLanguage.en, label: Text('English')),
-                          ButtonSegment(
-                              value: AppLanguage.ru, label: Text('Russian')),
-                          ButtonSegment(
-                              value: AppLanguage.kz, label: Text('Kazakh')),
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: AppTheme.dividerColor,
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                      child: Row(
+                        children: [
+                          for (final (language, label) in [
+                            (AppLanguage.en, 'English'),
+                            (AppLanguage.ru, 'Russian'),
+                            (AppLanguage.kz, 'Kazakh'),
+                          ])
+                            Expanded(
+                              child: Semantics(
+                                selected: provider.language == language,
+                                child: TextButton(
+                                  onPressed: () =>
+                                      provider.switchLanguage(language),
+                                  style: TextButton.styleFrom(
+                                    minimumSize: const Size(0, 40),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 2),
+                                    backgroundColor:
+                                        provider.language == language
+                                            ? AppTheme.primary
+                                            : Colors.transparent,
+                                    foregroundColor:
+                                        provider.language == language
+                                            ? Colors.white
+                                            : AppTheme.textSecondary,
+                                    shape: RoundedRectangleBorder(
+                                        borderRadius:
+                                            BorderRadius.circular(11)),
+                                    textStyle: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700),
+                                  ),
+                                  child: Text(label),
+                                ),
+                              ),
+                            ),
                         ],
-                        selected: {provider.language},
-                        onSelectionChanged: (Set<AppLanguage> newSelection) {
-                          provider.switchLanguage(newSelection.first);
-                        },
-                        style: ButtonStyle(
-                          visualDensity: VisualDensity.compact,
-                          shape: WidgetStateProperty.all(
-                            RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12)),
-                          ),
-                        ),
                       ),
                     ),
                   ],
                 ),
               ),
 
-              const SizedBox(height: 24),
+              const SizedBox(height: 12),
 
-              // AUTOMATION THRESHOLDS (M7)
-              Text(
-                l10n.tr('thresholds_header'),
-                style: const TextStyle(
-                  color: AppTheme.textPrimary,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(l10n.tr('thresholds_header'),
+                          style: const TextStyle(
+                              fontSize: 15, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 6),
+                      _threshold(
+                        context: context,
+                        title: l10n.tr('min_soil_threshold'),
+                        unit: '%',
+                        value: settings.minSoilMoisture,
+                        min: 15,
+                        max: 60,
+                        divisions: 9,
+                        onChanged: (value) => provider.updateThresholds(
+                            minSoil: value, persist: false),
+                        onSaved: (value) =>
+                            provider.updateThresholds(minSoil: value),
+                      ),
+                      _threshold(
+                        context: context,
+                        title: l10n.tr('max_temp_threshold'),
+                        unit: '°C',
+                        value: settings.maxAirTemp,
+                        min: 22,
+                        max: 38,
+                        divisions: 16,
+                        onChanged: (value) => provider.updateThresholds(
+                            maxTemp: value, persist: false),
+                        onSaved: (value) =>
+                            provider.updateThresholds(maxTemp: value),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
-
-              // Threshold Slider 1: Soil Moisture
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppTheme.dividerColor),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            l10n.tr('min_soil_threshold'),
-                            style: const TextStyle(
-                              color: AppTheme.textSecondary,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        InkWell(
-                          borderRadius: BorderRadius.circular(8),
-                          onTap: () => _showThresholdDialog(
-                            context: context,
-                            title: l10n.tr('min_soil_threshold'),
-                            unit: '%',
-                            currentValue: settings.minSoilMoisture,
-                            min: 15.0,
-                            max: 60.0,
-                            onSaved: (val) =>
-                                provider.updateThresholds(minSoil: val),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 2),
-                            child: Text(
-                              '${settings.minSoilMoisture.toStringAsFixed(0)}%',
-                              style: const TextStyle(
-                                color: AppTheme.primary,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    Slider(
-                      value: settings.minSoilMoisture.clamp(15.0, 60.0),
-                      min: 15.0,
-                      max: 60.0,
-                      divisions: 9,
-                      activeColor: AppTheme.primary,
-                      onChanged: (val) {
-                        provider.updateThresholds(minSoil: val);
-                      },
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 12),
-
-              // Threshold Slider 2: Max Air Temp (Ventilation)
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppTheme.dividerColor),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            l10n.tr('max_temp_threshold'),
-                            style: const TextStyle(
-                              color: AppTheme.textSecondary,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        InkWell(
-                          borderRadius: BorderRadius.circular(8),
-                          onTap: () => _showThresholdDialog(
-                            context: context,
-                            title: l10n.tr('max_temp_threshold'),
-                            unit: '°C',
-                            currentValue: settings.maxAirTemp,
-                            min: 22.0,
-                            max: 38.0,
-                            onSaved: (val) =>
-                                provider.updateThresholds(maxTemp: val),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 2),
-                            child: Text(
-                              '${settings.maxAirTemp.toStringAsFixed(0)}°C',
-                              style: const TextStyle(
-                                color: Color(0xFFE65100),
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    Slider(
-                      value: settings.maxAirTemp.clamp(22.0, 38.0),
-                      min: 22.0,
-                      max: 38.0,
-                      divisions: 16,
-                      activeColor: const Color(0xFFE65100),
-                      onChanged: (val) {
-                        provider.updateThresholds(maxTemp: val);
-                      },
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 24),
 
               // DEFENSE STRESS TEST SWITCH (M8)
               Container(
@@ -397,7 +317,7 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ),
 
-              const SizedBox(height: 28),
+              const SizedBox(height: 12),
 
               // LOGOUT BUTTON (M1)
               ElevatedButton.icon(
@@ -406,10 +326,21 @@ class SettingsScreen extends StatelessWidget {
                   foregroundColor: AppTheme.statusDanger,
                   side: const BorderSide(color: AppTheme.dividerColor),
                 ),
-                onPressed: () {
-                  provider.logout();
-                  onLogout();
-                },
+                onPressed: provider.commandInProgress
+                    ? null
+                    : () async {
+                        try {
+                          await provider.logout();
+                          if (context.mounted) onLogout();
+                        } catch (_) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                  content: Text(l10n.tr('sign_out_failed'))),
+                            );
+                          }
+                        }
+                      },
                 icon: const Icon(Icons.logout_rounded,
                     color: AppTheme.statusDanger),
                 label: Text(l10n.tr('btn_logout')),

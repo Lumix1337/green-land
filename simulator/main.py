@@ -43,18 +43,26 @@ def run_cli(argv: Optional[List[str]] = None) -> int:
     parser.add_argument(
         "--ticks",
         type=int,
-        default=5,
-        help="Number of telemetry cycles to execute in demo mode",
+        default=None,
+        help="Number of cycles (default: 5 in demo, continuous in live mode)",
     )
     parser.add_argument(
         "--interval",
         type=float,
-        default=0.2,
-        help="Sleep interval in seconds between ticks (default 15.0 in live mode)",
+        default=None,
+        help="Seconds between readings (default: 0.2 in demo, 15 in live mode)",
     )
     args = parser.parse_args(argv)
 
     config = DEFAULT_CONFIG
+    if args.mode == "live" and not (
+        config.supabase_url and config.supabase_service_role_key
+    ):
+        parser.error("Live mode needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.")
+    if args.ticks is not None and args.ticks < 1:
+        parser.error("--ticks must be positive.")
+    if args.interval is not None and args.interval <= 0:
+        parser.error("--interval must be positive.")
     engine = ClimatePhysicsEngine(config=config, seed=42)
     calculator = EnergyTariffCalculator(config=config)
     stress = StressTestGenerator(physics_engine=engine, config=config)
@@ -112,22 +120,46 @@ def run_cli(argv: Optional[List[str]] = None) -> int:
         print(f"📊 [M6 History] Generated {len(history)} 7-day historical telemetry checkpoints.")
         return 0
 
-    # Default demo / live simulation loop
     print(
-        f"🌿 Starting GreenLand Simulator (mode={args.mode}, greenhouse={config.greenhouse_id})"
+        f"Starting GreenLand simulator (mode={args.mode}, greenhouse={config.greenhouse_id})"
     )
-    for idx in range(args.ticks):
+    if args.mode == "live":
+        interval = args.interval or config.telemetry_interval_sec
+        next_reading_at = time.monotonic()
+        tick = 0
+        try:
+            while args.ticks is None or tick < args.ticks:
+                remote_state = bridge.fetch_actuator_state()
+                if remote_state is not None:
+                    for record in listener.sync_from_remote_row(remote_state):
+                        print(f"Applied {record.actuator_name}={record.new_state}", flush=True)
+                if time.monotonic() >= next_reading_at:
+                    reading = engine.step(dt_seconds=interval)
+                    saved = bridge.insert_telemetry(reading)
+                    tick += 1
+                    if not saved:
+                        print("Could not write telemetry to Supabase.", file=sys.stderr, flush=True)
+                    next_reading_at = time.monotonic() + interval
+                if args.ticks is None or tick < args.ticks:
+                    time.sleep(config.actuator_poll_interval_sec)
+        except KeyboardInterrupt:
+            pass
+        return 0
+
+    ticks = args.ticks or 5
+    interval = args.interval or 0.2
+    for idx in range(ticks):
         reading = engine.step(dt_seconds=config.telemetry_interval_sec)
         bridge.insert_telemetry(reading)
         step_cost = calculator.estimate_step_cost_kzt(engine.actuators)
         print(
-            f"[Tick {idx + 1}/{args.ticks}] "
+            f"[Tick {idx + 1}/{ticks}] "
             f"Temp={reading.air_temp}°C | Hum={reading.air_humidity}% | "
             f"Soil={reading.soil_moisture}% | Light={reading.light_level:.0f} Lux | "
             f"Load={step_cost['power_kw']} kW"
         )
-        if idx < args.ticks - 1 and args.interval > 0:
-            time.sleep(args.interval)
+        if idx < ticks - 1:
+            time.sleep(interval)
 
     return 0
 

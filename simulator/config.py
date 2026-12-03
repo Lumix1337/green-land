@@ -11,15 +11,8 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class SimulatorConfig:
     # Supabase connection parameters
-    supabase_url: str = os.environ.get(
-        "SUPABASE_URL", "https://greenland-smart-greenhouse.supabase.co"
-    )
-    supabase_anon_key: str = os.environ.get(
-        "SUPABASE_ANON_KEY",
-        "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9."
-        "eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdyZWVubGFuZC1zbWFydC1ncmVlbmhvdXNlIiwicm9sZSI6ImFub24iLCJpYXQiOjE2ODAwMDAwMDAsImV4cCI6MjAwMDAwMDAwMH0."
-        "mock_signature_for_offline_and_eval",
-    )
+    supabase_url: str = os.environ.get("SUPABASE_URL", "").rstrip("/")
+    supabase_service_role_key: str = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
     greenhouse_id: str = os.environ.get("GREENHOUSE_ID", "gh_erlan_01")
 
     # Timing & SLA constraints (Brief requirements: telemetry every 15s, command latency < 5s)

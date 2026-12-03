@@ -32,13 +32,28 @@ void main() {
       await tester.enterText(find.byType(TextFormField).at(1), 'greenland2026');
       await tester.tap(find.text('Sign in'));
       await tester.pumpAndSettle();
-      expect(find.text('Greenhouse 1 · Tomatoes'), findsOneWidget);
+      expect(find.text('Greenhouse #1 · Online'), findsOneWidget);
+      expect(find.text('Monthly energy savings'), findsOneWidget);
 
       await tester.tap(find.text('Simulate overheating'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Open ventilation controls →'));
       await tester.pumpAndSettle();
       expect(find.text('Equipment controls'), findsOneWidget);
+
+      await tester.tap(find.text('3D Twin'));
+      await tester.pumpAndSettle();
+      expect(find.text('3D Digital Twin'), findsOneWidget);
+      await tester.tap(find.text('Vents'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Notifications'));
+      await tester.pumpAndSettle();
+      expect(find.text('Notifications'), findsOneWidget);
+      expect(find.text('1 unread alerts'), findsOneWidget);
+      await tester.tap(find.text('Mark all read'));
+      await tester.pumpAndSettle();
+      expect(find.text('0 unread alerts'), findsOneWidget);
 
       await tester.tap(find.text('Analytics'));
       await tester.pumpAndSettle();
@@ -48,12 +63,19 @@ void main() {
 
       await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
-      expect(find.text('Monthly energy savings'), findsOneWidget);
+      expect(find.text('Monthly energy savings'), findsNothing);
+      await tester.tap(find.text('Sign out'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+          find.byType(TextFormField).at(0), 'farmer@greenland.kz');
+      await tester.enterText(find.byType(TextFormField).at(1), 'incorrect1');
+      await tester.tap(find.text('Sign in'));
+      await tester.pumpAndSettle();
+      expect(find.text('Invalid email or password.'), findsOneWidget);
       expect(tester.takeException(), isNull);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       provider.dispose();
-      provider.telemetryService.dispose();
       ErrorWidget.builder = errorBuilder;
     }
   });

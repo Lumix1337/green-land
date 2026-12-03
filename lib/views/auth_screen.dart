@@ -70,7 +70,8 @@ class _AuthScreenState extends State<AuthScreen> {
         widget.onLoginSuccess();
       } else {
         setState(() {
-          _error = result.errorMessage ?? 'Unable to sign in. Please try again.';
+          _error =
+              result.errorMessage ?? 'Unable to sign in. Please try again.';
         });
       }
     } catch (_) {
@@ -216,11 +217,10 @@ class _AuthScreenState extends State<AuthScreen> {
                                       obscure: _obscureConfirm,
                                       onToggleObscure: () => setState(() =>
                                           _obscureConfirm = !_obscureConfirm),
-                                      validate: (value) =>
-                                          value == _password.text
-                                              ? null
-                                              : l10n.tr(
-                                                  'auth_passwords_mismatch'),
+                                      validate: (value) => value ==
+                                              _password.text
+                                          ? null
+                                          : l10n.tr('auth_passwords_mismatch'),
                                     ),
                                   ],
                                   const SizedBox(height: 12),
@@ -303,51 +303,47 @@ class _AuthHeader extends StatelessWidget {
             end: Alignment.bottomRight,
           ),
         ),
-        child: CustomPaint(
-          painter: _GreenhouseArches(),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 233),
-            padding: const EdgeInsets.fromLTRB(22, 23, 22, 48),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Image.asset('assets/figma/logo.png', width: 57, height: 57),
-                const SizedBox(height: 7),
-                const Text('GreenLand',
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 32,
-                        fontWeight: FontWeight.w700)),
-                const SizedBox(height: 7),
-                Text(l10n.tr('auth_header_subtitle'),
-                    style: const TextStyle(color: Colors.white, fontSize: 13)),
-              ],
+        child: Stack(
+          children: [
+            Positioned(
+              right: 7,
+              bottom: 3,
+              child: Image.asset('assets/figma/arches.png',
+                  width: 133, height: 152.5),
             ),
-          ),
+            Container(
+              constraints: const BoxConstraints(minHeight: 233),
+              padding: const EdgeInsets.fromLTRB(22, 23, 22, 48),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    clipBehavior: Clip.antiAlias,
+                    foregroundDecoration: BoxDecoration(
+                      border: Border.all(color: Colors.white),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    decoration:
+                        BoxDecoration(borderRadius: BorderRadius.circular(10)),
+                    child: Image.asset('assets/figma/logo.png',
+                        width: 57, height: 57, fit: BoxFit.cover),
+                  ),
+                  const SizedBox(height: 7),
+                  const Text('GreenLand',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 32,
+                          fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 7),
+                  Text(l10n.tr('auth_header_subtitle'),
+                      style:
+                          const TextStyle(color: Colors.white, fontSize: 13)),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
-}
-
-class _GreenhouseArches extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final stroke = Paint()
-      ..color = const Color(0x3DFFFFFF)
-      ..style = PaintingStyle.stroke;
-    final center = Offset(size.width - 73, 143);
-    for (final radius in [66.0, 49.0, 32.0, 15.0]) {
-      final bounds = Rect.fromCircle(center: center, radius: radius);
-      final arch = Path()
-        ..moveTo(bounds.left, size.height)
-        ..lineTo(bounds.left, center.dy)
-        ..arcTo(bounds, 3.141592653589793, 3.141592653589793, false)
-        ..lineTo(bounds.right, size.height);
-      canvas.drawPath(arch, stroke);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_GreenhouseArches oldDelegate) => false;
 }

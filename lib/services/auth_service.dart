@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'supabase_service.dart';
-import 'error_handler_service.dart';
 
 class AuthResult {
   final bool isSuccess;
@@ -39,7 +38,6 @@ class AuthResult {
 
 class AuthService {
   final SupabaseService _supabaseService;
-  final ErrorHandlerService _errorHandler = ErrorHandlerService();
 
   final Map<String, String> _mockUsers = {
     'erlan.agrotech@gmail.com': 'greenland2026demo',
@@ -49,7 +47,8 @@ class AuthService {
   String? _cachedUserId = 'usr_erlan_42_agro';
   bool _mockAuthenticated = true;
 
-  final StreamController<bool> _authStateController = StreamController<bool>.broadcast();
+  final StreamController<bool> _authStateController =
+      StreamController<bool>.broadcast();
 
   AuthService({SupabaseService? supabaseService})
       : _supabaseService = supabaseService ?? SupabaseService();
@@ -67,7 +66,7 @@ class AuthService {
   String? get currentEmail {
     final client = _supabaseService.client;
     if (client != null && !_supabaseService.isMockMode) {
-      return client.auth.currentUser?.email ?? _cachedEmail;
+      return client.auth.currentUser?.email;
     }
     return _cachedEmail;
   }
@@ -75,7 +74,7 @@ class AuthService {
   String? get currentUserId {
     final client = _supabaseService.client;
     if (client != null && !_supabaseService.isMockMode) {
-      return client.auth.currentUser?.id ?? _cachedUserId;
+      return client.auth.currentUser?.id;
     }
     return _cachedUserId;
   }
@@ -95,6 +94,10 @@ class AuthService {
     }
 
     final client = _supabaseService.client;
+    if (client == null && _supabaseService.isConfigured) {
+      return AuthResult.failure(
+          'Cannot connect to Supabase. Check the app configuration.');
+    }
 
     // Real Supabase Auth Flow (never fall back to mock on bad credentials)
     if (client != null && !_supabaseService.isMockMode) {
@@ -108,7 +111,8 @@ class AuthService {
           _cachedUserId = res.user!.id;
           _mockAuthenticated = true;
           _authStateController.add(true);
-          return AuthResult.success(userId: res.user!.id, email: res.user!.email);
+          return AuthResult.success(
+              userId: res.user!.id, email: res.user!.email);
         }
         return AuthResult.failure('Sign-in did not return a session.');
       } on AuthException catch (e) {
@@ -155,6 +159,11 @@ class AuthService {
     }
 
     final client = _supabaseService.client;
+    if (client == null && _supabaseService.isConfigured) {
+      return AuthResult.failure(
+          'Cannot connect to Supabase. Check the app configuration.');
+    }
+
     if (client != null && !_supabaseService.isMockMode) {
       try {
         final res = await client.auth.signUp(
@@ -166,7 +175,8 @@ class AuthService {
           _cachedUserId = res.user!.id;
           _mockAuthenticated = true;
           _authStateController.add(true);
-          return AuthResult.success(userId: res.user!.id, email: res.user!.email);
+          return AuthResult.success(
+              userId: res.user!.id, email: res.user!.email);
         }
         if (res.user != null) {
           return AuthResult.success(
@@ -199,9 +209,9 @@ class AuthService {
   Future<void> signOut() async {
     final client = _supabaseService.client;
     if (client != null && !_supabaseService.isMockMode) {
-      await _errorHandler.safeRun<void>(() async {
-        await client.auth.signOut();
-      }, contextMessage: 'Supabase signOut');
+      await client.auth
+          .signOut(scope: SignOutScope.local)
+          .timeout(const Duration(seconds: 8));
     }
     _mockAuthenticated = false;
     _authStateController.add(false);

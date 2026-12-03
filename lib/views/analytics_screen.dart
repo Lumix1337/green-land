@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../models/historical_point.dart';
 import '../services/greenhouse_provider.dart';
 import '../theme/app_theme.dart';
+import '../widgets/greenhouse_app_bar.dart';
 import '../widgets/fl_telemetry_chart.dart';
 
 class AnalyticsScreen extends StatefulWidget {
@@ -40,9 +41,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
 
   Future<void> _loadRemoteHistory(GreenhouseProvider provider) async {
     if (provider.supabaseService.isMockMode) return;
+    final request = _loadedForGreenhouse;
     final points =
         await provider.telemetryService.fetchHistory(days: _selectedPeriod);
-    if (!mounted) return;
+    if (!mounted || request != _loadedForGreenhouse) return;
     setState(() {
       _remoteHistory = points;
     });
@@ -52,18 +54,22 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   Widget build(BuildContext context) {
     final provider = context.watch<GreenhouseProvider>();
     final l10n = provider.l10n;
+    final isLive = !provider.supabaseService.isMockMode;
     final activeGh = provider.supabaseService.activeGreenhouseId;
     if (!provider.supabaseService.isMockMode &&
         _loadedForGreenhouse != '$activeGh:$_selectedPeriod') {
       _loadedForGreenhouse = '$activeGh:$_selectedPeriod';
+      _remoteHistory = null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _loadRemoteHistory(provider);
       });
     }
 
-    final useRemote = !provider.supabaseService.isMockMode &&
-        _remoteHistory != null &&
-        _remoteHistory!.isNotEmpty;
+    final useRemote = isLive && _remoteHistory?.isNotEmpty == true;
+    final lowest = useRemote
+        ? _remoteHistory!
+            .reduce((a, b) => a.soilMoisture <= b.soilMoisture ? a : b)
+        : null;
 
     final soilValues = useRemote
         ? _remoteHistory!.map((p) => p.soilMoisture).toList()
@@ -83,8 +89,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
 
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
-      appBar: AppBar(
-        title: Text(l10n.tr('analytics_title')),
+      appBar: GreenhouseAppBar(
+        title: l10n.tr('analytics_title'),
+        provider: provider,
         actions: [
           IconButton(
             tooltip:
@@ -93,7 +100,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
               _useLineChart
                   ? Icons.bar_chart_rounded
                   : Icons.show_chart_rounded,
-              color: AppTheme.primaryDark,
+              color: Colors.white,
             ),
             onPressed: () {
               setState(() {
@@ -173,95 +180,110 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                 ),
               ),
 
-              if (_selectedPeriod == 7) ...[
-                const SizedBox(height: 12),
+              if (isLive && !useRemote) ...[
+                const SizedBox(height: 24),
+                if (_remoteHistory == null)
+                  const Center(child: CircularProgressIndicator())
+                else
+                  Center(child: Text(l10n.tr('no_history'))),
+              ],
+              if (!isLive || useRemote) ...[
+                if (_selectedPeriod == 7 &&
+                    (!isLive ||
+                        (lowest != null &&
+                            lowest.soilMoisture <
+                                provider.settings.minSoilMoisture))) ...[
+                  const SizedBox(height: 12),
 
-                // KEY SCENARIO 4: WATER DEFICIT LOG CARD
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFF3E0),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFFFCC80)),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.water_drop_outlined,
-                          color: AppTheme.statusWarning, size: 26),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              l10n.tr('low_soil_moisture'),
-                              style: const TextStyle(
-                                color: Color(0xFFE65100),
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
+                  // KEY SCENARIO 4: WATER DEFICIT LOG CARD
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF3E0),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFFFCC80)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.water_drop_outlined,
+                            color: AppTheme.statusWarning, size: 26),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                l10n.tr('low_soil_moisture'),
+                                style: const TextStyle(
+                                  color: Color(0xFFE65100),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              l10n.tr('water_deficit_event'),
-                              style: const TextStyle(
-                                color: Color(0xFF5D4037),
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
+                              const SizedBox(height: 2),
+                              Text(
+                                lowest == null
+                                    ? l10n.tr('water_deficit_event')
+                                    : '${lowest.soilMoisture.toStringAsFixed(1)}% · ${DateFormat('dd/MM HH:mm').format(lowest.timestamp.toLocal())}',
+                                style: const TextStyle(
+                                  color: Color(0xFF5D4037),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
+
+                  const SizedBox(height: 20),
+                ],
+
+                // CHART 1: SOIL MOISTURE (fl_chart M6)
+                const SizedBox(height: 12),
+                _buildBarChartCard(
+                  title: l10n.tr('chart_soil_title'),
+                  unit: '%',
+                  icon: Icons.grass_rounded,
+                  color: AppTheme.primaryLight,
+                  values: soilValues,
+                  labels: labels,
+                  threshold: provider.settings.minSoilMoisture,
+                  thresholdLabel:
+                      '${l10n.tr('drought_threshold')} (${provider.settings.minSoilMoisture.toStringAsFixed(0)}%)',
                 ),
+
+                const SizedBox(height: 18),
+
+                // CHART 2: AIR TEMPERATURE (fl_chart M6)
+                _useLineChart
+                    ? FlTelemetryChart(
+                        title: l10n.tr('chart_temp_title'),
+                        unit: '°C',
+                        icon: Icons.thermostat_rounded,
+                        color: AppTheme.primary,
+                        values: tempValues,
+                        labels: labels,
+                        threshold: provider.settings.maxAirTemp,
+                        thresholdLabel:
+                            '${l10n.tr('heat_threshold')} (${provider.settings.maxAirTemp.toStringAsFixed(0)}°C)',
+                      )
+                    : _buildBarChartCard(
+                        title: l10n.tr('chart_temp_title'),
+                        unit: '°C',
+                        icon: Icons.thermostat_rounded,
+                        color: AppTheme.primary,
+                        values: tempValues,
+                        labels: labels,
+                        threshold: provider.settings.maxAirTemp,
+                        thresholdLabel:
+                            '${l10n.tr('heat_threshold')} (${provider.settings.maxAirTemp.toStringAsFixed(0)}°C)',
+                      ),
 
                 const SizedBox(height: 20),
               ],
-
-              // CHART 1: SOIL MOISTURE (fl_chart M6)
-              const SizedBox(height: 12),
-              _buildBarChartCard(
-                title: l10n.tr('chart_soil_title'),
-                unit: '%',
-                icon: Icons.grass_rounded,
-                color: AppTheme.primaryLight,
-                values: soilValues,
-                labels: labels,
-                threshold: provider.settings.minSoilMoisture,
-                thresholdLabel:
-                    '${l10n.tr('drought_threshold')} (${provider.settings.minSoilMoisture.toStringAsFixed(0)}%)',
-              ),
-
-              const SizedBox(height: 18),
-
-              // CHART 2: AIR TEMPERATURE (fl_chart M6)
-              _useLineChart
-                  ? FlTelemetryChart(
-                      title: l10n.tr('chart_temp_title'),
-                      unit: '°C',
-                      icon: Icons.thermostat_rounded,
-                      color: AppTheme.primary,
-                      values: tempValues,
-                      labels: labels,
-                      threshold: provider.settings.maxAirTemp,
-                      thresholdLabel:
-                          '${l10n.tr('heat_threshold')} (${provider.settings.maxAirTemp.toStringAsFixed(0)}°C)',
-                    )
-                  : _buildBarChartCard(
-                      title: l10n.tr('chart_temp_title'),
-                      unit: '°C',
-                      icon: Icons.thermostat_rounded,
-                      color: AppTheme.primary,
-                      values: tempValues,
-                      labels: labels,
-                      threshold: provider.settings.maxAirTemp,
-                      thresholdLabel:
-                          '${l10n.tr('heat_threshold')} (${provider.settings.maxAirTemp.toStringAsFixed(0)}°C)',
-                    ),
-
-              const SizedBox(height: 20),
             ],
           ),
         ),
@@ -307,8 +329,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: List.generate(values.length, (index) {
                 final val = values[index];
-                final isAlert =
-                    unit == '%' ? val < threshold : val > threshold;
+                final isAlert = unit == '%' ? val < threshold : val > threshold;
                 final heightFactor =
                     ((val - (minVal * 0.7)) / denom).clamp(0.15, 1.0);
 

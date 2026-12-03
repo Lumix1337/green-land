@@ -102,9 +102,12 @@ class AppLocalizations {
       AppLanguage.en: 'Create an account with your email.',
     },
     'auth_verify_desc': {
-      AppLanguage.ru: 'Откройте ссылку подтверждения в письме и вернитесь для входа.',
-      AppLanguage.kz: 'Хаттағы растау сілтемесін ашып, кіру үшін қайта оралыңыз.',
-      AppLanguage.en: 'Open the confirmation link in your email, then return here to sign in.',
+      AppLanguage.ru:
+          'Откройте ссылку подтверждения в письме и вернитесь для входа.',
+      AppLanguage.kz:
+          'Хаттағы растау сілтемесін ашып, кіру үшін қайта оралыңыз.',
+      AppLanguage.en:
+          'Open the confirmation link in your email, then return here to sign in.',
     },
     'auth_confirm_password': {
       AppLanguage.ru: 'Подтвердите пароль',
@@ -486,6 +489,128 @@ class AppLocalizations {
       AppLanguage.en: 'Night',
       AppLanguage.ru: 'Ночь',
       AppLanguage.kz: 'Түнде',
+    },
+    'connection_offline': {
+      AppLanguage.en: 'Offline',
+      AppLanguage.ru: 'Нет связи',
+      AppLanguage.kz: 'Байланыс жоқ'
+    },
+    'connection_online': {
+      AppLanguage.en: 'Online',
+      AppLanguage.ru: 'На связи',
+      AppLanguage.kz: 'Байланыста'
+    },
+    'notifications': {
+      AppLanguage.en: 'Notifications',
+      AppLanguage.ru: 'Уведомления',
+      AppLanguage.kz: 'Хабарландырулар'
+    },
+    'no_notifications': {
+      AppLanguage.en: 'No active alerts',
+      AppLanguage.ru: 'Нет активных предупреждений',
+      AppLanguage.kz: 'Белсенді ескертулер жоқ'
+    },
+    'command_confirmed': {
+      AppLanguage.en: 'Device state confirmed',
+      AppLanguage.ru: 'Состояние устройства подтверждено',
+      AppLanguage.kz: 'Құрылғы күйі расталды'
+    },
+    'command_unconfirmed': {
+      AppLanguage.en:
+          'Could not confirm the command. Check the device state before retrying.',
+      AppLanguage.ru:
+          'Команда не подтверждена. Проверьте состояние устройства.',
+      AppLanguage.kz: 'Команда расталмады. Құрылғы күйін тексеріңіз.'
+    },
+    'command_sending': {
+      AppLanguage.en: 'Sending command…',
+      AppLanguage.ru: 'Отправка команды…',
+      AppLanguage.kz: 'Команда жіберілуде…'
+    },
+    'no_readings': {
+      AppLanguage.en: 'No sensor readings yet',
+      AppLanguage.ru: 'Показаний датчиков пока нет',
+      AppLanguage.kz: 'Датчик көрсеткіштері әлі жоқ'
+    },
+    'sign_out_failed': {
+      AppLanguage.en: 'Could not sign out. Try again.',
+      AppLanguage.ru: 'Не удалось выйти. Попробуйте снова.',
+      AppLanguage.kz: 'Шығу мүмкін болмады. Қайталап көріңіз.',
+    },
+    'no_history': {
+      AppLanguage.en: 'No readings in this period',
+      AppLanguage.ru: 'За этот период показаний нет',
+      AppLanguage.kz: 'Бұл кезеңде көрсеткіштер жоқ'
+    },
+    'nav_twin': {
+      AppLanguage.en: '3D Twin',
+      AppLanguage.ru: '3D-модель',
+      AppLanguage.kz: '3D үлгі'
+    },
+    'digital_twin': {
+      AppLanguage.en: '3D Digital Twin',
+      AppLanguage.ru: 'Цифровой двойник',
+      AppLanguage.kz: 'Цифрлық егіз'
+    },
+    'twin_overview': {
+      AppLanguage.en: 'Overview',
+      AppLanguage.ru: 'Обзор',
+      AppLanguage.kz: 'Шолу'
+    },
+    'twin_inside': {
+      AppLanguage.en: 'Inside',
+      AppLanguage.ru: 'Внутри',
+      AppLanguage.kz: 'Ішінен'
+    },
+    'twin_vents': {
+      AppLanguage.en: 'Vents',
+      AppLanguage.ru: 'Форточки',
+      AppLanguage.kz: 'Желдеткіштер'
+    },
+    'twin_top': {
+      AppLanguage.en: 'Top',
+      AppLanguage.ru: 'Сверху',
+      AppLanguage.kz: 'Үстінен'
+    },
+    'twin_actuators': {
+      AppLanguage.en: 'Greenhouse equipment',
+      AppLanguage.ru: 'Оборудование теплицы',
+      AppLanguage.kz: 'Жылыжай жабдығы'
+    },
+    'twin_stress': {
+      AppLanguage.en: 'Stress-test scenarios',
+      AppLanguage.ru: 'Сценарии стресс-теста',
+      AppLanguage.kz: 'Сынақ сценарийлері'
+    },
+    'twin_reset': {
+      AppLanguage.en: 'Reset to normal',
+      AppLanguage.ru: 'Сбросить показания',
+      AppLanguage.kz: 'Көрсеткіштерді қайтару'
+    },
+    'unread_alerts': {
+      AppLanguage.en: 'unread alerts',
+      AppLanguage.ru: 'непрочитанных',
+      AppLanguage.kz: 'оқылмаған'
+    },
+    'notifications_all': {
+      AppLanguage.en: 'All',
+      AppLanguage.ru: 'Все',
+      AppLanguage.kz: 'Барлығы'
+    },
+    'notifications_unread': {
+      AppLanguage.en: 'Unread',
+      AppLanguage.ru: 'Непрочитанные',
+      AppLanguage.kz: 'Оқылмаған'
+    },
+    'notifications_alerts': {
+      AppLanguage.en: 'Alerts',
+      AppLanguage.ru: 'Предупреждения',
+      AppLanguage.kz: 'Ескертулер'
+    },
+    'mark_all_read': {
+      AppLanguage.en: 'Mark all read',
+      AppLanguage.ru: 'Прочитать все',
+      AppLanguage.kz: 'Барлығын оқу'
     },
     'account_title': {
       AppLanguage.en: 'Greenhouse account',
