@@ -103,12 +103,19 @@ All status chips, parameter labels, actuator descriptions, warnings, and setting
    cd green-land
    ```
 
-2. **Install Flutter dependencies:**
+2. **Configure Supabase (Optional — runs in offline mode automatically if omitted):**
+   ```bash
+   cp assets/config/supabase.env.example assets/config/supabase.env
+   # Fill in SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY (gitignored, never committed)
+   ```
+   Apply `supabase/schema.sql` once in your Supabase SQL Editor.
+
+3. **Install Flutter dependencies:**
    ```bash
    flutter pub get
    ```
 
-3. **Launch the application:**
+4. **Launch the application:**
    ```bash
    # Run in Google Chrome (Web):
    flutter run -d chrome
@@ -117,11 +124,16 @@ All status chips, parameter labels, actuator descriptions, warnings, and setting
    flutter run
    ```
 
-4. **Build release APK (for Checkpoint submissions):**
+5. **Build release APK (for Week 6 final defense):**
    ```bash
    flutter build apk --release
    ```
    The resulting binary will be located at: `build/app/outputs/flutter-apk/app-release.apk`.
+
+6. **Run automated tests:**
+   ```bash
+   flutter test
+   ```
 
 5. **Run the Python climate simulator & stress generator (Optional):**
    ```bash

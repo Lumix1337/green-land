@@ -41,19 +41,28 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Equipment controls'), findsOneWidget);
 
-      await tester.tap(find.text('3D Twin'));
-      await tester.pumpAndSettle();
-      expect(find.text('3D Digital Twin'), findsOneWidget);
-      await tester.tap(find.text('Vents'));
-      await tester.pumpAndSettle();
+      final navigation =
+          tester.widget<NavigationBar>(find.byType(NavigationBar));
+      expect(
+        navigation.destinations
+            .cast<NavigationDestination>()
+            .map((destination) => destination.label),
+        ['Dashboard', 'Controls', 'Analytics', 'Settings'],
+      );
 
+      await tester.tap(find.text('Dashboard'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Notifications'));
       await tester.pumpAndSettle();
       expect(find.text('Notifications'), findsOneWidget);
-      expect(find.text('1 unread alerts'), findsOneWidget);
+      expect(find.text('1 unread alert'), findsOneWidget);
       await tester.tap(find.text('Mark all read'));
       await tester.pumpAndSettle();
       expect(find.text('0 unread alerts'), findsOneWidget);
+
+      await tester.tap(find.text('Open ventilation controls →'));
+      await tester.pumpAndSettle();
+      expect(find.text('Equipment controls'), findsOneWidget);
 
       await tester.tap(find.text('Analytics'));
       await tester.pumpAndSettle();
@@ -64,6 +73,21 @@ void main() {
       await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
       expect(find.text('Monthly energy savings'), findsNothing);
+      final simulateOffline = find.text('Simulate connection loss');
+      await tester.ensureVisible(simulateOffline);
+      await tester.tap(simulateOffline);
+      await tester.pumpAndSettle();
+      expect(find.text('Greenhouse #1 · Offline'), findsOneWidget);
+
+      final restoreConnection = find.text('Restore connection');
+      await tester.ensureVisible(restoreConnection);
+      await tester.tap(restoreConnection);
+      await tester.pumpAndSettle();
+      expect(find.text('Greenhouse #1 · Online'), findsOneWidget);
+
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Sign out'));
       await tester.tap(find.text('Sign out'));
       await tester.pumpAndSettle();
       await tester.enterText(

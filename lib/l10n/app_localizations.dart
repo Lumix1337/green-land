@@ -542,50 +542,20 @@ class AppLocalizations {
       AppLanguage.ru: 'За этот период показаний нет',
       AppLanguage.kz: 'Бұл кезеңде көрсеткіштер жоқ'
     },
-    'nav_twin': {
-      AppLanguage.en: '3D Twin',
-      AppLanguage.ru: '3D-модель',
-      AppLanguage.kz: '3D үлгі'
+    'unread_alert': {
+      AppLanguage.en: 'unread alert',
+      AppLanguage.ru: 'непрочитанное',
+      AppLanguage.kz: 'оқылмаған'
     },
-    'digital_twin': {
-      AppLanguage.en: '3D Digital Twin',
-      AppLanguage.ru: 'Цифровой двойник',
-      AppLanguage.kz: 'Цифрлық егіз'
+    'notifications_today': {
+      AppLanguage.en: 'Today',
+      AppLanguage.ru: 'Сегодня',
+      AppLanguage.kz: 'Бүгін'
     },
-    'twin_overview': {
-      AppLanguage.en: 'Overview',
-      AppLanguage.ru: 'Обзор',
-      AppLanguage.kz: 'Шолу'
-    },
-    'twin_inside': {
-      AppLanguage.en: 'Inside',
-      AppLanguage.ru: 'Внутри',
-      AppLanguage.kz: 'Ішінен'
-    },
-    'twin_vents': {
-      AppLanguage.en: 'Vents',
-      AppLanguage.ru: 'Форточки',
-      AppLanguage.kz: 'Желдеткіштер'
-    },
-    'twin_top': {
-      AppLanguage.en: 'Top',
-      AppLanguage.ru: 'Сверху',
-      AppLanguage.kz: 'Үстінен'
-    },
-    'twin_actuators': {
-      AppLanguage.en: 'Greenhouse equipment',
-      AppLanguage.ru: 'Оборудование теплицы',
-      AppLanguage.kz: 'Жылыжай жабдығы'
-    },
-    'twin_stress': {
-      AppLanguage.en: 'Stress-test scenarios',
-      AppLanguage.ru: 'Сценарии стресс-теста',
-      AppLanguage.kz: 'Сынақ сценарийлері'
-    },
-    'twin_reset': {
-      AppLanguage.en: 'Reset to normal',
-      AppLanguage.ru: 'Сбросить показания',
-      AppLanguage.kz: 'Көрсеткіштерді қайтару'
+    'notifications_yesterday': {
+      AppLanguage.en: 'Yesterday',
+      AppLanguage.ru: 'Вчера',
+      AppLanguage.kz: 'Кеше'
     },
     'unread_alerts': {
       AppLanguage.en: 'unread alerts',
@@ -662,6 +632,56 @@ class AppLocalizations {
       AppLanguage.ru: 'Порог перегрева',
       AppLanguage.kz: 'Қызып кету шегі',
     },
+    'alert_freeze_title': {
+      AppLanguage.en: 'Warning: Low temperature!',
+      AppLanguage.ru: 'Предупреждение: Холодно!',
+      AppLanguage.kz: 'Ескерту: Температура төмен!',
+    },
+    'min_temp_threshold': {
+      AppLanguage.en: 'Min. temperature (heater)',
+      AppLanguage.ru: 'Мин. температура (обогрев)',
+      AppLanguage.kz: 'Мин. температура (жылыту)',
+    },
+    'temp_units_title': {
+      AppLanguage.en: 'Temperature units',
+      AppLanguage.ru: 'Единицы температуры',
+      AppLanguage.kz: 'Температура бірлігі',
+    },
+    'schedule_and_tariffs_header': {
+      AppLanguage.en: 'Schedule and energy tariffs',
+      AppLanguage.ru: 'Расписание и тарифы энергии',
+      AppLanguage.kz: 'Кесте және энергия тарифтері',
+    },
+    'watering_schedule_label': {
+      AppLanguage.en: 'Watering schedule',
+      AppLanguage.ru: 'Расписание полива',
+      AppLanguage.kz: 'Суару кестесі',
+    },
+    'night_tariff_schedule_label': {
+      AppLanguage.en: 'Off-peak night window',
+      AppLanguage.ru: 'Ночной льготный тариф',
+      AppLanguage.kz: 'Түнгі жеңілдік тарифі',
+    },
+    'day_tariff_label': {
+      AppLanguage.en: 'Day tariff (₸/kWh)',
+      AppLanguage.ru: 'Дневной тариф (₸/кВт⋅ч)',
+      AppLanguage.kz: 'Күндізгі тариф (₸/кВт⋅сағ)',
+    },
+    'night_tariff_label': {
+      AppLanguage.en: 'Night tariff (₸/kWh)',
+      AppLanguage.ru: 'Ночной тариф (₸/кВт⋅ч)',
+      AppLanguage.kz: 'Түнгі тариф (₸/кВт⋅сағ)',
+    },
+    'night_tariff_active_chip': {
+      AppLanguage.en: 'Off-peak tariff active',
+      AppLanguage.ru: 'Ночной тариф активен',
+      AppLanguage.kz: 'Түнгі тариф белсенді',
+    },
+    'day_tariff_active_chip': {
+      AppLanguage.en: 'Peak daytime tariff',
+      AppLanguage.ru: 'Дневной пиковый тариф',
+      AppLanguage.kz: 'Күндізгі пиктік тариф',
+    },
   };
 
   String tr(String key) {
@@ -669,16 +689,20 @@ class AppLocalizations {
     return _localizedValues[key]![language] ?? key;
   }
 
-  String autoRuleSummary(double minSoil, double maxTemp) {
+  String autoRuleSummary(
+    double minSoil,
+    double maxTemp, {
+    String tempUnit = '°C',
+  }) {
     final soil = minSoil.toStringAsFixed(0);
     final temp = maxTemp.toStringAsFixed(0);
     switch (language) {
       case AppLanguage.ru:
-        return 'Полив при почве < $soil%, вентиляция > $temp°C';
+        return 'Полив при почве < $soil%, вентиляция > $temp$tempUnit';
       case AppLanguage.kz:
-        return 'Топырақ < $soil% болса суару, > $temp°C желдету';
+        return 'Топырақ < $soil% болса суару, > $temp$tempUnit желдету';
       case AppLanguage.en:
-        return 'Watering < $soil% soil · Ventilation > $temp°C';
+        return 'Watering < $soil% soil · Ventilation > $temp$tempUnit';
     }
   }
 }

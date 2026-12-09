@@ -18,8 +18,8 @@ class AlertService {
   void evaluateTelemetry(TelemetryModel telemetry, SettingsModel settings) {
     bool stateChanged = false;
 
-    // 1. Overheating Check (Scenario 2: temp > maxTemp or > 30°C)
-    final isOverheated = telemetry.airTemp > settings.maxAirTemp || telemetry.airTemp > 30.0;
+    // 1. Overheating Check (Scenario 2: temp > configured maxAirTemp)
+    final isOverheated = telemetry.airTemp > settings.maxAirTemp;
     final existingOverheatIndex = _activeAlerts.indexWhere((a) => a.type == AlertType.overheat);
 
     if (isOverheated && existingOverheatIndex == -1) {
@@ -40,8 +40,29 @@ class AlertService {
       debugPrint('✅ [AlertService] Overheat alert auto-resolved');
     }
 
-    // 2. Drought / Soil Moisture Check (Scenario 3: soil < 30%)
-    final isDrought = telemetry.soilMoisture < settings.minSoilMoisture || telemetry.soilMoisture < 30.0;
+    // 2. Low Temperature / Freeze Check (temp < configured minAirTemp)
+    final isTooCold = telemetry.airTemp < settings.minAirTemp;
+    final existingFreezeIndex = _activeAlerts.indexWhere((a) => a.type == AlertType.freeze);
+
+    if (isTooCold && existingFreezeIndex == -1) {
+      _activeAlerts.insert(
+        0,
+        AlertModel.freeze(
+          currentTemp: telemetry.airTemp,
+          threshold: settings.minAirTemp,
+          actionLabel: 'Включить отопление',
+        ),
+      );
+      stateChanged = true;
+      debugPrint('🚨 [AlertService] FREEZE ALERT TRIGGERED: ${telemetry.airTemp}°C');
+    } else if (!isTooCold && existingFreezeIndex != -1) {
+      _activeAlerts.removeAt(existingFreezeIndex);
+      stateChanged = true;
+      debugPrint('✅ [AlertService] Freeze alert auto-resolved');
+    }
+
+    // 3. Drought / Soil Moisture Check (Scenario 3: soil < configured minSoilMoisture)
+    final isDrought = telemetry.soilMoisture < settings.minSoilMoisture;
     final existingDroughtIndex = _activeAlerts.indexWhere(
       (a) => a.type == AlertType.drought || a.type == AlertType.criticalDrought,
     );

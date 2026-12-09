@@ -79,6 +79,24 @@ class AlertModel {
     );
   }
 
+  factory AlertModel.freeze({
+    required double currentTemp,
+    required double threshold,
+    String? actionLabel = 'Включить отопление',
+  }) {
+    return AlertModel(
+      id: 'alert_freeze_${DateTime.now().millisecondsSinceEpoch}',
+      type: AlertType.freeze,
+      severity: AlertSeverity.danger,
+      title: 'Низкая температура!',
+      message:
+          'Температура упала до ${currentTemp.toStringAsFixed(1)}°C (ниже порога ${threshold.toStringAsFixed(1)}°C). Требуется обогрев.',
+      timestamp: DateTime.now(),
+      actionLabel: actionLabel,
+      actionKey: 'heater',
+    );
+  }
+
   factory AlertModel.drought({
     required double currentMoisture,
     required double threshold,

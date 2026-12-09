@@ -82,5 +82,24 @@ void main() {
       alertService.setOfflineAlert(false);
       expect(alertService.hasActiveAlert, isFalse);
     });
+
+    test('Triggers and resolves Freeze alert when temperature drops below minAirTemp', () {
+      final coldTelemetry = TelemetryModel(
+        airTemp: 12.0,
+        airHumidity: 60.0,
+        soilMoisture: 45.0,
+        lightLevel: 2000.0,
+        timestamp: DateTime.now(),
+      );
+
+      alertService.evaluateTelemetry(coldTelemetry, settings);
+      expect(alertService.hasActiveAlert, isTrue);
+      expect(alertService.primaryAlert?.type, equals(AlertType.freeze));
+      expect(alertService.primaryAlert?.actionKey, equals('heater'));
+
+      final normalTelemetry = coldTelemetry.copyWith(airTemp: 21.0);
+      alertService.evaluateTelemetry(normalTelemetry, settings);
+      expect(alertService.hasActiveAlert, isFalse);
+    });
   });
 }

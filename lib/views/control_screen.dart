@@ -6,7 +6,9 @@ import '../widgets/greenhouse_app_bar.dart';
 import '../widgets/actuator_card.dart';
 
 class ControlScreen extends StatelessWidget {
-  const ControlScreen({super.key});
+  final VoidCallback? onOpenNotifications;
+
+  const ControlScreen({super.key, this.onOpenNotifications});
 
   @override
   Widget build(BuildContext context) {
@@ -31,6 +33,7 @@ class ControlScreen extends StatelessWidget {
       appBar: GreenhouseAppBar(
         title: l10n.tr('control_title'),
         provider: provider,
+        onOpenNotifications: onOpenNotifications,
       ),
       body: SafeArea(
         child: SingleChildScrollView(

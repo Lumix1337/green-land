@@ -45,6 +45,8 @@ class GreenhouseProvider extends ChangeNotifier {
   double _commandLatencySeconds = 0;
   bool _hasActiveAlert = false;
   String? _alertMessage;
+  bool _autoRuleRunning = false;
+  bool _skipNextAutoRule = false;
 
   // Getters for UI and Tests
   AppLanguage get language => _language;
@@ -98,6 +100,11 @@ class GreenhouseProvider extends ChangeNotifier {
       if (!_isOffline) {
         _telemetry = updated;
         _alertService.evaluateTelemetry(_telemetry, _settings);
+        if (_skipNextAutoRule) {
+          _skipNextAutoRule = false;
+        } else {
+          unawaited(_evaluateAutomationRules());
+        }
         notifyListeners();
       }
     });
@@ -118,6 +125,7 @@ class GreenhouseProvider extends ChangeNotifier {
           ? null
           : switch (alerts.first.type) {
               AlertType.overheat => l10n.tr('alert_overheat_title'),
+              AlertType.freeze => l10n.tr('alert_freeze_title'),
               AlertType.drought => l10n.tr('low_soil_moisture'),
               AlertType.criticalDrought => l10n.tr('chip_drought'),
               AlertType.offline => l10n.tr('offline_banner_title'),
@@ -218,6 +226,10 @@ class GreenhouseProvider extends ChangeNotifier {
         'auto_mode': _settings.autoMode,
         'min_soil_moisture': _settings.minSoilMoisture,
         'max_air_temp': _settings.maxAirTemp,
+        'min_air_temp': _settings.minAirTemp,
+        'day_tariff_kzt': _settings.dayTariffKzt,
+        'night_tariff_kzt': _settings.nightTariffKzt,
+        'monthly_saved_tenge': energySavings.monthlySavedTenge,
         'updated_at': DateTime.now().toIso8601String(),
       }).eq('greenhouse_id', _supabaseService.activeGreenhouseId);
     } catch (e) {
@@ -323,6 +335,7 @@ class GreenhouseProvider extends ChangeNotifier {
           }
           break;
       }
+      _skipNextAutoRule = true;
       _telemetryService.setTelemetry(_telemetry);
       notifyListeners();
     }
@@ -358,19 +371,142 @@ class GreenhouseProvider extends ChangeNotifier {
       _actuatorService.fetchCurrentState(),
       _loadSettingsFromSupabase(),
     ]);
+    await _evaluateAutomationRules();
     notifyListeners();
+  }
+
+  /// Evaluates M4 automatic rules (turns devices ON when out of range and OFF
+  /// when readings recover past the hysteresis margin).
+  Future<void> evaluateAutomationRules() => _evaluateAutomationRules();
+
+  Future<void> _evaluateAutomationRules() async {
+    if (_autoRuleRunning || !_settings.autoMode || _isOffline || !hasTelemetry) {
+      return;
+    }
+    if (!_supabaseService.isMockMode && _actuators.id == null) {
+      return;
+    }
+    _autoRuleRunning = true;
+    try {
+      // 1. Irrigation: ON below minSoilMoisture, OFF once recovered (+5% hysteresis)
+      if (_telemetry.soilMoisture < _settings.minSoilMoisture &&
+          !_actuators.irrigation) {
+        final res = await _actuatorService.setActuatorState(
+            name: 'irrigation', value: true);
+        if (res.isSuccess) _actuators = res.updatedActuators;
+      } else if (_telemetry.soilMoisture >= _settings.minSoilMoisture + 5.0 &&
+          _actuators.irrigation) {
+        final res = await _actuatorService.setActuatorState(
+            name: 'irrigation', value: false);
+        if (res.isSuccess) _actuators = res.updatedActuators;
+      }
+
+      // 2. Ventilation: ON above maxAirTemp, OFF once cooled (-2°C hysteresis)
+      if (_telemetry.airTemp > _settings.maxAirTemp &&
+          !_actuators.ventilation) {
+        final res = await _actuatorService.setActuatorState(
+            name: 'ventilation', value: true);
+        if (res.isSuccess) _actuators = res.updatedActuators;
+      } else if (_telemetry.airTemp <= _settings.maxAirTemp - 2.0 &&
+          _actuators.ventilation) {
+        final res = await _actuatorService.setActuatorState(
+            name: 'ventilation', value: false);
+        if (res.isSuccess) _actuators = res.updatedActuators;
+      }
+
+      // 3. Heating: ON below minAirTemp, OFF once warmed (+2°C hysteresis)
+      if (_telemetry.airTemp < _settings.minAirTemp && !_actuators.heater) {
+        final res = await _actuatorService.setActuatorState(
+            name: 'heater', value: true);
+        if (res.isSuccess) _actuators = res.updatedActuators;
+      } else if (_telemetry.airTemp >= _settings.minAirTemp + 2.0 &&
+          _actuators.heater) {
+        final res = await _actuatorService.setActuatorState(
+            name: 'heater', value: false);
+        if (res.isSuccess) _actuators = res.updatedActuators;
+      }
+    } finally {
+      _autoRuleRunning = false;
+      notifyListeners();
+    }
   }
 
   // M4 Mode Toggle
   void toggleAutoMode(bool auto) {
     _settings = _settings.copyWith(autoMode: auto);
     _saveSettingsToSupabase();
+    if (auto) {
+      unawaited(_evaluateAutomationRules());
+    }
     notifyListeners();
   }
 
+  // M7 Temperature Units Toggle (°C / °F)
+  void setUseFahrenheit(bool useFahrenheit) {
+    if (_settings.useFahrenheit == useFahrenheit) return;
+    _settings = _settings.copyWith(useFahrenheit: useFahrenheit);
+    notifyListeners();
+  }
+
+  // M7 Schedule Settings (Night tariff window + watering schedule)
+  bool updateSchedule({
+    int? nightStartHour,
+    int? nightEndHour,
+    String? wateringSchedule,
+  }) {
+    if (nightStartHour != null && (nightStartHour < 0 || nightStartHour > 23)) {
+      return false;
+    }
+    if (nightEndHour != null && (nightEndHour < 0 || nightEndHour > 23)) {
+      return false;
+    }
+    final nextStart = nightStartHour ?? _settings.nightTariffStartHour;
+    final nextEnd = nightEndHour ?? _settings.nightTariffEndHour;
+    if (nextStart == nextEnd) {
+      return false;
+    }
+    _settings = _settings.copyWith(
+      nightTariffStartHour: nextStart,
+      nightTariffEndHour: nextEnd,
+      wateringSchedule: wateringSchedule ?? _settings.wateringSchedule,
+    );
+    _settings = _settings.copyWith(
+      monthlySavedTenge: energySavings.monthlySavedTenge,
+    );
+    _saveSettingsToSupabase();
+    notifyListeners();
+    return true;
+  }
+
+  // Extra Feature: Update Day/Night Electricity Tariffs (KZT/kWh)
+  bool updateTariffs({double? dayTariff, double? nightTariff}) {
+    if (dayTariff != null &&
+        (!dayTariff.isFinite || dayTariff <= 0 || dayTariff > 500)) {
+      return false;
+    }
+    if (nightTariff != null &&
+        (!nightTariff.isFinite || nightTariff <= 0 || nightTariff > 500)) {
+      return false;
+    }
+    _settings = _settings.copyWith(
+      dayTariffKzt: dayTariff ?? _settings.dayTariffKzt,
+      nightTariffKzt: nightTariff ?? _settings.nightTariffKzt,
+    );
+    _settings = _settings.copyWith(
+      monthlySavedTenge: energySavings.monthlySavedTenge,
+    );
+    _saveSettingsToSupabase();
+    notifyListeners();
+    return true;
+  }
+
   // M7 Update Thresholds (reject invalid/out-of-range values such as -50%)
-  bool updateThresholds(
-      {double? minSoil, double? maxTemp, bool persist = true}) {
+  bool updateThresholds({
+    double? minSoil,
+    double? maxTemp,
+    double? minTemp,
+    bool persist = true,
+  }) {
     if (minSoil != null &&
         (!minSoil.isFinite || minSoil < 5.0 || minSoil > 90.0)) {
       return false;
@@ -379,12 +515,25 @@ class GreenhouseProvider extends ChangeNotifier {
         (!maxTemp.isFinite || maxTemp < 10.0 || maxTemp > 45.0)) {
       return false;
     }
+    if (minTemp != null &&
+        (!minTemp.isFinite || minTemp < 5.0 || minTemp > 35.0)) {
+      return false;
+    }
+    final nextMax = maxTemp ?? _settings.maxAirTemp;
+    final nextMin = minTemp ?? _settings.minAirTemp;
+    if (nextMin >= nextMax) {
+      return false;
+    }
     _settings = _settings.copyWith(
       minSoilMoisture: minSoil ?? _settings.minSoilMoisture,
-      maxAirTemp: maxTemp ?? _settings.maxAirTemp,
+      maxAirTemp: nextMax,
+      minAirTemp: nextMin,
     );
     _alertService.evaluateTelemetry(_telemetry, _settings);
-    if (persist) _saveSettingsToSupabase();
+    if (persist) {
+      _saveSettingsToSupabase();
+      unawaited(_evaluateAutomationRules());
+    }
     notifyListeners();
     return true;
   }
@@ -398,18 +547,12 @@ class GreenhouseProvider extends ChangeNotifier {
       lightLevel: 18000.0,
       timestamp: DateTime.now(),
     );
+    _skipNextAutoRule = true;
     _telemetryService.setTelemetry(_telemetry);
     _hasActiveAlert = true;
     _alertMessage = l10n.tr('alert_overheat_title');
     _alertService.triggerDemoOverheat();
     notifyListeners();
-  }
-
-  void resetSimulatedReadings() {
-    if (!_supabaseService.isMockMode) return;
-    _telemetry = TelemetryModel.initial();
-    _telemetryService.setTelemetry(_telemetry);
-    dismissAlert();
   }
 
   void dismissAlert() {
@@ -434,20 +577,6 @@ class GreenhouseProvider extends ChangeNotifier {
       final newHumidity =
           (_telemetry.airHumidity + humidityDelta).clamp(30.0, 95.0);
 
-      // M4: Auto mode rule evaluation
-      if (_settings.autoMode &&
-          newSoil < _settings.minSoilMoisture &&
-          !_actuators.irrigation) {
-        _actuators = _actuators.copyWith(irrigation: true);
-        _actuatorService.setActuatorState(name: 'irrigation', value: true);
-      }
-      if (_settings.autoMode &&
-          newTemp > _settings.maxAirTemp &&
-          !_actuators.ventilation) {
-        _actuators = _actuators.copyWith(ventilation: true);
-        _actuatorService.setActuatorState(name: 'ventilation', value: true);
-      }
-
       _telemetry = _telemetry.copyWith(
         airTemp: _round1(newTemp),
         airHumidity: _round1(newHumidity),
@@ -456,8 +585,6 @@ class GreenhouseProvider extends ChangeNotifier {
       );
 
       _telemetryService.setTelemetry(_telemetry);
-      _alertService.evaluateTelemetry(_telemetry, _settings);
-      notifyListeners();
     });
   }
 

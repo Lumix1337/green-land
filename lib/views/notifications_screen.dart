@@ -45,11 +45,21 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
     final dateFormat = MaterialLocalizations.of(context);
     DateTime day(DateTime date) => DateUtils.dateOnly(date.toLocal());
+    final today = day(DateTime.now());
+    final yesterday = DateTime(today.year, today.month, today.day - 1);
+
+    String dateLabel(DateTime date) {
+      final alertDay = day(date);
+      if (alertDay == today) return l10n.tr('notifications_today');
+      if (alertDay == yesterday) return l10n.tr('notifications_yesterday');
+      return dateFormat.formatMediumDate(alertDay);
+    }
 
     return Scaffold(
       appBar: GreenhouseAppBar(
         title: l10n.tr('notifications'),
-        subtitle: '$unread ${l10n.tr('unread_alerts')}',
+        subtitle:
+            '$unread ${l10n.tr(unread == 1 ? 'unread_alert' : 'unread_alerts')}',
         provider: provider,
         leading: IconButton(
           onPressed: widget.onBack,
@@ -90,6 +100,19 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 ])
                   ChoiceChip(
                     label: Text(label),
+                    labelStyle: TextStyle(
+                      color: _filter == filter
+                          ? Colors.white
+                          : AppTheme.textSecondary,
+                      fontSize: 12,
+                    ),
+                    backgroundColor: Colors.white,
+                    selectedColor: AppTheme.primaryDark,
+                    shape: const StadiumBorder(),
+                    side: BorderSide(
+                        color: _filter == filter
+                            ? Colors.transparent
+                            : AppTheme.dividerColor),
                     selected: _filter == filter,
                     showCheckmark: false,
                     onSelected: (_) => setState(() => _filter = filter),
@@ -109,8 +132,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Text(
-                    dateFormat
-                        .formatMediumDate(visible[index].timestamp.toLocal()),
+                    dateLabel(visible[index].timestamp).toUpperCase(),
                     style: const TextStyle(
                         color: AppTheme.textSecondary, fontSize: 12),
                   ),
@@ -153,6 +175,11 @@ class _AlertTile extends StatelessWidget {
           'warning',
           const Color(0xFFFFEBEE)
         ),
+      AlertType.freeze => (
+          l10n.tr('alert_freeze_title'),
+          'warning',
+          const Color(0xFFE3F2FD)
+        ),
       AlertType.drought || AlertType.criticalDrought => (
           l10n.tr('low_soil_moisture'),
           'water',
@@ -164,6 +191,14 @@ class _AlertTile extends StatelessWidget {
           AppTheme.surfaceLight
         ),
       _ => (alert.title, 'warning', AppTheme.surfaceLight),
+    };
+    final actionText = switch (alert.type) {
+      AlertType.overheat => l10n.tr('open_controls'),
+      AlertType.drought ||
+      AlertType.criticalDrought ||
+      AlertType.freeze =>
+        l10n.tr('nav_control'),
+      _ => null,
     };
     return Card(
       child: InkWell(
@@ -199,7 +234,7 @@ class _AlertTile extends StatelessWidget {
                       style: const TextStyle(
                           color: AppTheme.textSecondary, fontSize: 12),
                     ),
-                    if (alert.type == AlertType.overheat)
+                    if (actionText != null)
                       Align(
                         alignment: Alignment.centerRight,
                         child: TextButton(
@@ -207,7 +242,7 @@ class _AlertTile extends StatelessWidget {
                             onRead();
                             onOpenControls();
                           },
-                          child: Text('${l10n.tr('open_controls')} →'),
+                          child: Text('$actionText →'),
                         ),
                       ),
                   ],

@@ -12,10 +12,27 @@ class EnergyOptimizerService {
   static const double irrigationPowerKw = 2.2;
   static const double ventilationPowerKw = 1.5;
 
-  /// Returns true if the given hour (0-23) is within the preferential night tariff window (23:00 - 07:00).
-  bool isNightTariffHour(int hour) {
+  /// Returns true if the given hour (0-23) is within the preferential night tariff window.
+  bool isNightTariffHour(
+    int hour, {
+    int startHour = 23,
+    int endHour = 7,
+  }) {
     final normalized = hour % 24;
-    return normalized >= 23 || normalized < 7;
+    final start = startHour % 24;
+    final end = endHour % 24;
+    if (start == end) return false;
+    if (start > end) {
+      return normalized >= start || normalized < end;
+    }
+    return normalized >= start && normalized < end;
+  }
+
+  int _windowHours(int startHour, int endHour) {
+    final start = startHour % 24;
+    final end = endHour % 24;
+    if (start == end) return 0;
+    return start > end ? (24 - start) + end : end - start;
   }
 
   /// Computes instantaneous electrical load in kilowatts (kW) for currently active actuators.
@@ -36,7 +53,11 @@ class EnergyOptimizerService {
     int? currentHour,
   }) {
     final hour = currentHour ?? DateTime.now().hour;
-    final isNight = isNightTariffHour(hour);
+    final isNight = isNightTariffHour(
+      hour,
+      startHour: settings.nightTariffStartHour,
+      endHour: settings.nightTariffEndHour,
+    );
     final areaScale = areaSqMeters / defaultAreaSqMeters;
 
     // Baseline unoptimized daily consumption (156.0 kWh/day for 800 m2; 75% day / 25% night)
@@ -44,11 +65,16 @@ class EnergyOptimizerService {
     final dailyBaselineCost = dailyBaselineKwh *
         (0.75 * settings.dayTariffKzt + 0.25 * settings.nightTariffKzt);
 
-    // Weather-aware cutoff + night tariff arbitrage (72% shifted to 11.20 ₸/kWh night rate)
+    // Weather-aware cutoff + night tariff arbitrage scaled to configured off-peak window
     final savedKwhPerDay = (sunnyWeatherForecast ? 21.1 : 12.5) * areaScale;
-    final dailyOptimizedKwh = (dailyBaselineKwh - savedKwhPerDay).clamp(40.0 * areaScale, dailyBaselineKwh);
-    const nightShiftRatio = 0.72;
-    const optDayShare = 1.0 - nightShiftRatio;
+    final dailyOptimizedKwh = (dailyBaselineKwh - savedKwhPerDay)
+        .clamp(40.0 * areaScale, dailyBaselineKwh);
+    final windowHrs = _windowHours(
+      settings.nightTariffStartHour,
+      settings.nightTariffEndHour,
+    );
+    final nightShiftRatio = (0.72 * (windowHrs / 8.0)).clamp(0.0, 0.85);
+    final optDayShare = 1.0 - nightShiftRatio;
 
     final dailyOptimizedCost = dailyOptimizedKwh *
         (optDayShare * settings.dayTariffKzt + nightShiftRatio * settings.nightTariffKzt);

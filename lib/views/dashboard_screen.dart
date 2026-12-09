@@ -84,12 +84,14 @@ class DashboardScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 SavingsCard(
-                  monthlySavedTenge: settings.monthlySavedTenge,
+                  monthlySavedTenge: provider.energySavings.monthlySavedTenge,
                   dayTariff: settings.dayTariffKzt,
                   nightTariff: settings.nightTariffKzt,
                   title: l10n.tr('monthly_energy_savings'),
                   dayTariffLabel: l10n.tr('day_short'),
                   nightTariffLabel: l10n.tr('night_short'),
+                  tariffStatusText:
+                      '${l10n.tr(provider.energySavings.isNightTariffActive ? 'night_tariff_active_chip' : 'day_tariff_active_chip')} · ${settings.nightTariffWindow}',
                 ),
                 const SizedBox(height: 10),
                 if (!provider.hasTelemetry && !provider.isOffline)
@@ -105,7 +107,7 @@ class DashboardScreen extends StatelessWidget {
                     isAllGood: isAllOptimal,
                     hasAlert: provider.hasActiveAlert,
                     alertMessage: tempStatus == MetricStatus.danger
-                        ? '${l10n.tr('chip_overheat')} · ${telemetry.airTemp.toStringAsFixed(1)} °C'
+                        ? '${l10n.tr('chip_overheat')} · ${settings.displayTemp(telemetry.airTemp).toStringAsFixed(1)} ${settings.tempUnit}'
                         : provider.alertMessage,
                     alertActionText: l10n.tr('open_controls'),
                     onOpenControls: onOpenControls,
@@ -138,8 +140,10 @@ class DashboardScreen extends StatelessWidget {
                           // Card 1: Air Temperature
                           MetricCard(
                             title: l10n.tr('param_air_temp'),
-                            value: telemetry.airTemp.toStringAsFixed(1),
-                            unit: '°C',
+                            value: settings
+                                .displayTemp(telemetry.airTemp)
+                                .toStringAsFixed(1),
+                            unit: settings.tempUnit,
                             icon: Icons.thermostat_rounded,
                             status: tempStatus,
                             statusText: tempStatusText,
@@ -214,7 +218,8 @@ class DashboardScreen extends StatelessWidget {
                             Text(
                               l10n.autoRuleSummary(
                                 settings.minSoilMoisture,
-                                settings.maxAirTemp,
+                                settings.displayTemp(settings.maxAirTemp),
+                                tempUnit: settings.tempUnit,
                               ),
                               style: const TextStyle(
                                 color: AppTheme.textSecondary,
@@ -232,8 +237,13 @@ class DashboardScreen extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (provider.supabaseService.isMockMode &&
-                    !provider.isOffline &&
+                if (provider.isOffline) ...[
+                  const SizedBox(height: 12),
+                  OutlinedButton(
+                    onPressed: () => provider.toggleOfflineStressTest(false),
+                    child: Text(l10n.tr('restore_connection')),
+                  ),
+                ] else if (provider.supabaseService.isMockMode &&
                     !provider.hasActiveAlert) ...[
                   const SizedBox(height: 12),
                   OutlinedButton(

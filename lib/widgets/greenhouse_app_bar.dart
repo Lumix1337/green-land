@@ -53,8 +53,27 @@ class GreenhouseAppBar extends StatelessWidget implements PreferredSizeWidget {
           IconButton(
             tooltip: l10n.tr('notifications'),
             onPressed: onOpenNotifications,
-            icon: Image.asset('assets/figma/notifications.png',
-                width: 38, height: 38),
+            icon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Image.asset('assets/figma/notifications.png',
+                    width: 38, height: 38),
+                if (provider.hasActiveAlert)
+                  Positioned(
+                    top: 2,
+                    right: 2,
+                    child: Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: AppTheme.statusDanger,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 1.5),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         const SizedBox(width: 10),
       ],

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/greenhouse_provider.dart';
+import '../theme/app_theme.dart';
 import 'dashboard_screen.dart';
-import 'digital_twin_screen.dart';
 import 'notifications_screen.dart';
 import 'control_screen.dart';
 import 'analytics_screen.dart';
@@ -38,11 +38,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         onOpenControls: () => _selectTab(1),
         onOpenNotifications: _openNotifications,
       ),
-      const ControlScreen(),
-      DigitalTwinScreen(onOpenNotifications: _openNotifications),
-      const AnalyticsScreen(),
+      ControlScreen(onOpenNotifications: _openNotifications),
+      AnalyticsScreen(onOpenNotifications: _openNotifications),
       SettingsScreen(
         onLogout: widget.onLogout,
+        onOpenDashboard: () => _selectTab(0),
         onOpenNotifications: _openNotifications,
       ),
       NotificationsScreen(
@@ -51,10 +51,61 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       ),
     ];
 
+    final showGlobalAlert = provider.hasActiveAlert &&
+        !provider.isOffline &&
+        !_showNotifications &&
+        _currentIndex != 0 &&
+        provider.alertMessage != null;
+
     return Scaffold(
-      body: IndexedStack(
-        index: _showNotifications ? screens.length - 1 : _currentIndex,
-        children: screens,
+      body: Column(
+        children: [
+          Expanded(
+            child: IndexedStack(
+              index: _showNotifications ? screens.length - 1 : _currentIndex,
+              children: screens,
+            ),
+          ),
+          if (showGlobalAlert)
+            Material(
+              color: AppTheme.statusDanger,
+              child: InkWell(
+                onTap: () => _selectTab(1),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.warning_amber_rounded,
+                          color: Colors.white, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          provider.alertMessage!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${l10n.tr('nav_control')} →',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _currentIndex,
@@ -72,11 +123,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             icon:
                 Image.asset('assets/figma/controls.png', width: 21, height: 21),
             label: l10n.tr('nav_control'),
-          ),
-          NavigationDestination(
-            icon: Image.asset('assets/figma/twin_cube.png',
-                width: 21, height: 21),
-            label: l10n.tr('nav_twin'),
           ),
           NavigationDestination(
             icon: Image.asset('assets/figma/analytics.png',

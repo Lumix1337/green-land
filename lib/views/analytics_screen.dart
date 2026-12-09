@@ -8,7 +8,9 @@ import '../widgets/greenhouse_app_bar.dart';
 import '../widgets/fl_telemetry_chart.dart';
 
 class AnalyticsScreen extends StatefulWidget {
-  const AnalyticsScreen({super.key});
+  final VoidCallback? onOpenNotifications;
+
+  const AnalyticsScreen({super.key, this.onOpenNotifications});
 
   @override
   State<AnalyticsScreen> createState() => _AnalyticsScreenState();
@@ -87,11 +89,20 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             ? l10n.tr('weekdays_short').split(' ')
             : _hours24);
 
+    final settings = provider.settings;
+    final tempUnit = settings.tempUnit;
+    final displayedTempValues =
+        tempValues.map(settings.displayTemp).toList();
+    final displayedMaxTemp = settings.displayTemp(settings.maxAirTemp);
+    final tempChartTitle =
+        l10n.tr('chart_temp_title').replaceAll('°C', tempUnit);
+
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       appBar: GreenhouseAppBar(
         title: l10n.tr('analytics_title'),
         provider: provider,
+        onOpenNotifications: widget.onOpenNotifications,
         actions: [
           IconButton(
             tooltip:
@@ -260,26 +271,26 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                 // CHART 2: AIR TEMPERATURE (fl_chart M6)
                 _useLineChart
                     ? FlTelemetryChart(
-                        title: l10n.tr('chart_temp_title'),
-                        unit: '°C',
+                        title: tempChartTitle,
+                        unit: tempUnit,
                         icon: Icons.thermostat_rounded,
                         color: AppTheme.primary,
-                        values: tempValues,
+                        values: displayedTempValues,
                         labels: labels,
-                        threshold: provider.settings.maxAirTemp,
+                        threshold: displayedMaxTemp,
                         thresholdLabel:
-                            '${l10n.tr('heat_threshold')} (${provider.settings.maxAirTemp.toStringAsFixed(0)}°C)',
+                            '${l10n.tr('heat_threshold')} (${displayedMaxTemp.toStringAsFixed(0)}$tempUnit)',
                       )
                     : _buildBarChartCard(
-                        title: l10n.tr('chart_temp_title'),
-                        unit: '°C',
+                        title: tempChartTitle,
+                        unit: tempUnit,
                         icon: Icons.thermostat_rounded,
                         color: AppTheme.primary,
-                        values: tempValues,
+                        values: displayedTempValues,
                         labels: labels,
-                        threshold: provider.settings.maxAirTemp,
+                        threshold: displayedMaxTemp,
                         thresholdLabel:
-                            '${l10n.tr('heat_threshold')} (${provider.settings.maxAirTemp.toStringAsFixed(0)}°C)',
+                            '${l10n.tr('heat_threshold')} (${displayedMaxTemp.toStringAsFixed(0)}$tempUnit)',
                       ),
 
                 const SizedBox(height: 20),

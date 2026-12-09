@@ -9,6 +9,7 @@ class SavingsCard extends StatelessWidget {
   final String title;
   final String dayTariffLabel;
   final String nightTariffLabel;
+  final String? tariffStatusText;
 
   const SavingsCard({
     super.key,
@@ -18,6 +19,7 @@ class SavingsCard extends StatelessWidget {
     required this.title,
     required this.dayTariffLabel,
     required this.nightTariffLabel,
+    this.tariffStatusText,
   });
 
   @override
@@ -74,6 +76,17 @@ class SavingsCard extends StatelessWidget {
                               color: Colors.white, fontSize: 12)),
                     ],
                   ),
+                  if (tariffStatusText != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      tariffStatusText!,
+                      style: const TextStyle(
+                        color: Color(0xFFC8E6C9),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
